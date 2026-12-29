@@ -7,7 +7,7 @@ $files=@(Get-ChildItem -LiteralPath $base -File -Recurse | ForEach-Object { $_.F
 $pages=@{}
 foreach ($name in $files -clike '*.md') { $pages[$name]=[IO.File]::ReadAllText((Join-Path $base $name)) }
 $pages['.github/RELEASE_NOTES.md']=[IO.File]::ReadAllText((Join-Path $root '.github\RELEASE_NOTES.md'))
-$repo='https://github.com/trankesh/zapret-youtube-discord-gui'
+$repo='https://github.com/trankesh/zapret-desktop'
 $checks=0
 foreach ($name in $pages.Keys) {
     $text=$pages[$name]

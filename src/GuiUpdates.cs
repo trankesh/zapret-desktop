@@ -30,8 +30,8 @@ namespace ZapretDesktop
     }
     internal static class GuiUpdates
     {
-        public const string Repository="https://github.com/trankesh/zapret-youtube-discord-gui";
-        public const string ApiUrl="https://api.github.com/repos/trankesh/zapret-youtube-discord-gui/releases/latest";
+        public const string Repository="https://github.com/trankesh/zapret-desktop";
+        public const string ApiUrl="https://api.github.com/repos/trankesh/zapret-desktop/releases/latest";
         internal static GuiRelease Parse(string json)
         {
             Dictionary<string,object> values;

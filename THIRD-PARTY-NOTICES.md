@@ -22,7 +22,7 @@ notices; the full ZIP also supplies readable copies.
 
 Matching sing-box 1.14.9, Xray-core 26.11.9, WinDivert 2.2.2 and Cygwin 3.4.10-1 source archives, including build files
 and upstream notices, are supplied as `Zapret-Desktop-<version>-third-party-sources.zip`
-on the same [release page](https://github.com/trankesh/zapret-youtube-discord-gui/releases)
+on the same [release page](https://github.com/trankesh/zapret-desktop/releases)
 as the EXE/ZIP. Their URLs, exact hashes, and binary comparisons are documented in
 [licenses/SOURCES.md](licenses/SOURCES.md). The public source repository also
 contains a verification/download script, `prepare-third-party-sources.ps1`.

@@ -2,13 +2,13 @@
   <img src="assets/app.png" width="92" height="92" alt="">
   <h1>Zapret Desktop</h1>
   <p>Подбор стратегии Zapret и настройка VPN для отдельных сайтов и приложений Windows</p>
-  <p><a href="https://github.com/trankesh/zapret-youtube-discord-gui/releases/download/v1.2.0/Zapret-Desktop-1.2.0-win-x64.exe"><strong>Скачать Zapret Desktop 1.2.0 для Windows x64 · EXE</strong></a></p>
-  <p><a href="https://github.com/trankesh/zapret-youtube-discord-gui/releases/download/v1.2.0/Zapret-Desktop-1.2.0-win-x64.zip">ZIP с инструкцией</a> · <a href="https://github.com/trankesh/zapret-youtube-discord-gui/releases/tag/v1.2.0">Что нового</a> · <a href="https://github.com/trankesh/zapret-youtube-discord-gui/releases/download/v1.2.0/SHA256SUMS.txt">SHA-256</a></p>
+  <p><a href="https://github.com/trankesh/zapret-desktop/releases/download/v1.2.0/Zapret-Desktop-1.2.0-win-x64.exe"><strong>Скачать Zapret Desktop 1.2.0 для Windows x64 · EXE</strong></a></p>
+  <p><a href="https://github.com/trankesh/zapret-desktop/releases/download/v1.2.0/Zapret-Desktop-1.2.0-win-x64.zip">ZIP с инструкцией</a> · <a href="https://github.com/trankesh/zapret-desktop/releases/tag/v1.2.0">Что нового</a> · <a href="https://github.com/trankesh/zapret-desktop/releases/download/v1.2.0/SHA256SUMS.txt">SHA-256</a></p>
 </div>
 
 **Для запуска достаточно одного EXE.** Внутри уже есть Flowseal 2.0.0 на Zapret 2, sing-box и Xray. Для режима Zapret подписка не нужна. Для VPN понадобится своя подписка или ключ сервера.
 
-**Требования** — Windows 10 x64 от версии 1809 или Windows 11 x64, [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) и учётная запись администратора. У EXE нет цифровой подписи издателя. Скачивайте программу со [страницы релизов этого проекта](https://github.com/trankesh/zapret-youtube-discord-gui/releases).
+**Требования** — Windows 10 x64 от версии 1809 или Windows 11 x64, [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) и учётная запись администратора. У EXE нет цифровой подписи издателя. Скачивайте программу со [страницы релизов этого проекта](https://github.com/trankesh/zapret-desktop/releases).
 
 ## Первый запуск
 
@@ -72,7 +72,7 @@
 | Программа просит выбрать папку Flowseal | Укажите её новое расположение или выберите встроенный набор. |
 | Крестик не завершает работу | Откройте меню значка в трее и нажмите **«Выйти из приложения»**. Поведение крестика меняется в **«Настройки → Приложение»**. |
 
-Если проблема осталась, [сообщите о ней](https://github.com/trankesh/zapret-youtube-discord-gui/issues). Укажите версии GUI и Flowseal из настроек, версию Windows и шаги для повторения. Не прикладывайте ключи, QR-коды, ссылки на подписки и файлы профиля.
+Если проблема осталась, [сообщите о ней](https://github.com/trankesh/zapret-desktop/issues). Укажите версии GUI и Flowseal из настроек, версию Windows и шаги для повторения. Не прикладывайте ключи, QR-коды, ссылки на подписки и файлы профиля.
 
 ## Инструкции
 

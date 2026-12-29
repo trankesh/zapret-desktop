@@ -1,6 +1,6 @@
 # Выпуск версии
 
-Версия **1.2.0** для Windows x64. [Все опубликованные версии](https://github.com/trankesh/zapret-youtube-discord-gui/releases).
+Версия **1.2.0** для Windows x64. [Все опубликованные версии](https://github.com/trankesh/zapret-desktop/releases).
 
 ## Как получается EXE
 

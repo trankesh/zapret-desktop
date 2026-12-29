@@ -1,12 +1,12 @@
 ## Zapret Desktop 1.2.0 для Windows x64
 
-**[Скачать программу · EXE](https://github.com/trankesh/zapret-youtube-discord-gui/releases/download/v1.2.0/Zapret-Desktop-1.2.0-win-x64.exe)** · [ZIP с инструкцией](https://github.com/trankesh/zapret-youtube-discord-gui/releases/download/v1.2.0/Zapret-Desktop-1.2.0-win-x64.zip) · [Контрольные суммы](https://github.com/trankesh/zapret-youtube-discord-gui/releases/download/v1.2.0/SHA256SUMS.txt)
+**[Скачать программу · EXE](https://github.com/trankesh/zapret-desktop/releases/download/v1.2.0/Zapret-Desktop-1.2.0-win-x64.exe)** · [ZIP с инструкцией](https://github.com/trankesh/zapret-desktop/releases/download/v1.2.0/Zapret-Desktop-1.2.0-win-x64.zip) · [Контрольные суммы](https://github.com/trankesh/zapret-desktop/releases/download/v1.2.0/SHA256SUMS.txt)
 
 Для запуска достаточно EXE. Нужны Windows 10 x64 от версии 1809 или Windows 11 x64, .NET Framework 4.8 и права администратора. У программы нет цифровой подписи издателя. Flowseal 2.0.0, sing-box и Xray уже внутри. Для VPN нужна своя подписка или ключ.
 
 **Впервые запускаете?** Откройте скачанный EXE, подтвердите запрос Windows и нажмите **«Пропустить всё и открыть главную»**. Выберите **«Zapret» → «Подключить»**. Если сайт недоступен, отключитесь и откройте **«Автоподбор стратегии» → «Начать подбор»**.
 
-**Обновляете старую версию?** Откройте меню значка в трее, нажмите **«Выйти из приложения»**, замените EXE и один раз запустите новую версию вручную. Профиль, подписки и выбранная папка Flowseal сохранятся. [Как перейти со старого набора на Zapret 2](https://github.com/trankesh/zapret-youtube-discord-gui/blob/v1.2.0/INSTALL.md#как-перейти-на-zapret-2).
+**Обновляете старую версию?** Откройте меню значка в трее, нажмите **«Выйти из приложения»**, замените EXE и один раз запустите новую версию вручную. Профиль, подписки и выбранная папка Flowseal сохранятся. [Как перейти со старого набора на Zapret 2](https://github.com/trankesh/zapret-desktop/blob/v1.2.0/INSTALL.md#как-перейти-на-zapret-2).
 
 ### Что нового по сравнению с 1.1.0
 
@@ -20,4 +20,4 @@
 > [!IMPORTANT]
 > В режиме «Вместе» проверьте статус под кнопкой. Если запустился только Zapret, трафик может идти напрямую. Kill Switch работает только после запуска VPN.
 
-[Первый запуск и скриншоты](https://github.com/trankesh/zapret-youtube-discord-gui/blob/v1.2.0/README.md) · [Руководство по VPN](https://github.com/trankesh/zapret-youtube-discord-gui/blob/v1.2.0/docs/VPN.md) · [Устранение проблем](https://github.com/trankesh/zapret-youtube-discord-gui/blob/v1.2.0/README.md#если-не-работает) · [Лицензии](https://github.com/trankesh/zapret-youtube-discord-gui/blob/v1.2.0/THIRD-PARTY-NOTICES.md)
+[Первый запуск и скриншоты](https://github.com/trankesh/zapret-desktop/blob/v1.2.0/README.md) · [Руководство по VPN](https://github.com/trankesh/zapret-desktop/blob/v1.2.0/docs/VPN.md) · [Устранение проблем](https://github.com/trankesh/zapret-desktop/blob/v1.2.0/README.md#если-не-работает) · [Лицензии](https://github.com/trankesh/zapret-desktop/blob/v1.2.0/THIRD-PARTY-NOTICES.md)
