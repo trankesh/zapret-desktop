@@ -90,9 +90,31 @@ namespace ZapretDesktop
             Bundle.WriteBackup(MapPath(strategy,root), new JavaScriptSerializer().Serialize(map));
         }
 
+        internal static void SaveChanges(Strategy strategy,string root,IDictionary<string,string> expected,IDictionary<string,string> changes)
+        {
+            var current=Read(strategy,root);
+            if (current.Count!=expected.Count || current.Any(pair=>!expected.ContainsKey(pair.Key) || expected[pair.Key]!=pair.Value))
+                throw new IOException("Эти настройки уже изменились. Открой стратегию ещё раз.");
+            string raw=Bundle.RawArguments(strategy,root,GameFilter.Read(root));
+            var slots=new HashSet<string>(Slots(raw,root),IsLua(raw) ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in changes) {
+                if (pair.Value==null) { current.Remove(pair.Key); continue; }
+                if (!slots.Contains(pair.Key)) throw new InvalidDataException("Состав стратегии изменился. Открой её ещё раз.");
+                Source(root,pair.Value);
+                current[pair.Key]=pair.Value;
+            }
+            // Validate the effective launch command before the single atomic file replacement.
+            var result=ApplyMap(root,raw,current);
+            ProcessEngine.Apply(root,RegistryRoutes.Apply(root,result));
+            Bundle.WriteBackup(MapPath(strategy,root),new JavaScriptSerializer().Serialize(current));
+        }
+
         public static string Apply(Strategy strategy, string root, string raw)
         {
-            var map = Read(strategy,root);
+            return ApplyMap(root,raw,Read(strategy,root));
+        }
+        static string ApplyMap(string root,string raw,Dictionary<string,string> map)
+        {
             if (map.Count==0) return raw;
             if (IsLua(raw)) return ApplyLua(root,raw,map);
             return FileOption.Replace(raw, m => {
@@ -117,7 +139,8 @@ namespace ZapretDesktop
                 }
                 return m.Groups[1].Value+alias;
             });
-            return options.Count==0 ? raw : String.Join(" ",options)+" "+rewritten;
+            // --chdir marks v2 commands and must stay first for process rules.
+            return options.Count==0 ? raw : rewritten.Insert("--chdir ".Length,String.Join(" ",options)+" ");
         }
     }
 }

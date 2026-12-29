@@ -13,7 +13,40 @@ namespace ZapretDesktop
 {
     public sealed partial class Shell
     {
-        enum RoutesTab { Services, Personal, Registries }
+        enum RoutesTab { Services, Personal, Applications, Registries }
+        const string WebGlyph="M12 2 A10 10 0 1 1 11.99 2 M2 12 H22 M12 2 C6 7 6 17 12 22 C18 17 18 7 12 2";
+        const string AppsGlyph="M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z";
+        const string LayersGlyph="M2 7 L12 2 L22 7 L12 12 Z M2 12 L12 17 L22 12 M2 17 L12 22 L22 17";
+        const string DatabaseGlyph="M4 6 A8 3.5 0 1 1 20 6 A8 3.5 0 1 1 4 6 V18 A8 3.5 0 1 0 20 18 V6 M4 12 A8 3.5 0 1 0 20 12";
+        Button RouteTab(string caption,string glyph,RoutesTab tab)
+        {
+            var b=Button("",delegate {},false,false);
+            var icon=IconShape(glyph,19,Muted);
+            icon.Margin=new Thickness(0,0,9,0);
+            var label=OneLine(caption,15,Muted);
+            label.VerticalAlignment=VerticalAlignment.Center;
+            label.ClearValue(TextBlock.ForegroundProperty);
+            ((System.Windows.Shapes.Path)((Canvas)icon.Child).Children[0]).SetBinding(System.Windows.Shapes.Shape.StrokeProperty,
+                new System.Windows.Data.Binding("Foreground"){Source=b});
+            b.Content=new DockPanel { Children={icon,label} };
+            b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            b.Tag=tab;
+            System.Windows.Automation.AutomationProperties.SetName(b,caption);
+            return b;
+        }
+        void MarkRouteTab(Grid buttons,RoutesTab tab)
+        {
+            if (Object.Equals(buttons.Tag,tab)) return;
+            bool animate=Motion && buttons.IsLoaded && buttons.Tag!=null;
+            buttons.Tag=tab;
+            foreach (var b in buttons.Children.OfType<Button>()) {
+                bool active=(RoutesTab)b.Tag==tab;
+                b.Background=ShiftColor(b.Background,Tone(active ? "TonalBrush" : "ContainerBrush"),animate);
+                b.Foreground=ShiftColor(b.Foreground,active ? Tone("OnTonalBrush") : Muted,animate);
+                b.FontWeight=active ? FontWeights.SemiBold : FontWeights.Regular;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(b,active ? "Выбрано" : "");
+            }
+        }
         bool previewExpandRoutes;
         bool previewRegistries;
         bool previewPersonalRoutes;
@@ -70,7 +103,7 @@ namespace ZapretDesktop
         }
         string RouteHint(DomainRoutes draft,string domain,bool service)
         {
-            var mode=draft.Mode(domain);
+            var mode=draft.Mode(domain,WantZapret);
             if (mode==RouteMode.Vpn && !WantVpn) return "VPN выключен";
             if (mode==RouteMode.Zapret && !WantZapret) return "Zapret выключен";
             if (service && draft.PersonalMode(domain)!=RouteMode.Default) return "Личное правило";
@@ -91,11 +124,19 @@ namespace ZapretDesktop
             var message=Text("",14,Muted);
             var expanded=new HashSet<string>();
             if (previewExpandRoutes) expanded.Add("YouTube");
-            RoutesTab tab=previewRegistries ? RoutesTab.Registries : previewPersonalRoutes ? RoutesTab.Personal : RoutesTab.Services;
-            var presetsButton=Button("Сервисы",()=>{},false,false);
-            var domainsButton=Button("Мои домены",()=>{},false,false);
-            var registriesButton=Button("Реестры",()=>{},false,false);
-            var search=new TextBox {Tag="Поиск сервиса",Margin=new Thickness(0,0,0,10)};
+            RoutesTab tab=previewApps ? RoutesTab.Applications : previewRegistries ? RoutesTab.Registries : previewPersonalRoutes ? RoutesTab.Personal : RoutesTab.Services;
+            string support=null;
+            bool compatibilityChecked=false;
+            if (previewApps) {
+                draft.Apps.Set("Discord.exe",RouteMode.Zapret);
+                draft.Apps.Set("firefox.exe",RouteMode.Vpn);
+                draft.Apps.Set("Steam.exe",RouteMode.Exclude);
+            }
+            var presetsButton=RouteTab("Сервисы",LayersGlyph,RoutesTab.Services);
+            var appButton=RouteTab("Приложения",AppsGlyph,RoutesTab.Applications);
+            var domainsButton=RouteTab("Мои домены",WebGlyph,RoutesTab.Personal);
+            var registriesButton=RouteTab("Реестры",DatabaseGlyph,RoutesTab.Registries);
+            var search=new TextBox {Tag="Поиск сервиса",Margin=new Thickness(0,10,0,0)};
             var editor=new TextBox {Tag="Домен или ссылка",Margin=new Thickness(0,0,0,8)};
             var choices=new[]{RouteMode.Zapret,RouteMode.Exclude,RouteMode.Vpn};
             var entryMode=new ComboBox {ItemsSource=choices.Select(RouteLabel).ToArray(),SelectedIndex=0,Margin=new Thickness(0,0,8,0)};
@@ -105,23 +146,38 @@ namespace ZapretDesktop
             var entryActions=new DockPanel();
             DockPanel.SetDock(add,Dock.Right); entryActions.Children.Add(add); entryActions.Children.Add(entryMode);
             var entry=Card(Stack(editor,entryActions)); entry.Padding=new Thickness(10); entry.Margin=new Thickness(0,0,0,10);
-            var selector=ButtonGrid(3,presetsButton,domainsButton,registriesButton);
+            var selector=ButtonGrid(2,presetsButton,appButton,domainsButton,registriesButton);
+            foreach (var b in selector.Children.OfType<Button>()) b.Padding=new Thickness(14,8,7,8);
             var categories=RouteCatalog.All.GroupBy(p=>p.Category).ToArray();
             var category=new ComboBox {
                 ItemsSource=new[]{"Все сервисы · "+RouteCatalog.All.Length}.Concat(categories.Select(g=>g.Key+" · "+g.Count())).ToArray(),
                 SelectedIndex=0,Margin=new Thickness(0,10,0,0)
             };
             System.Windows.Automation.AutomationProperties.SetName(category,"Категория сервисов");
-            var header=Stack(search,selector,category); header.Margin=new Thickness(0,0,0,10);
+            var header=Stack(selector,search,category); header.Margin=new Thickness(0,0,0,12);
             DockPanel.SetDock(header,Dock.Top); layout.Children.Add(header);
             content.Children.Add(entry); content.Children.Add(rows);
 
             var save=Button("Сохранить изменения",()=>{},true,false);
             var reset=Button("Отменить правки",()=>{},false,false);
             var footer=Stack(message,new Border {Height=8},ButtonGrid(2,save,reset));
+            footer.Visibility=Visibility.Collapsed;
             footer.Margin=new Thickness(0,10,0,0);
             DockPanel.SetDock(footer,Dock.Bottom); layout.Children.Add(footer);
-            var scroll=(ScrollViewer)Scroll(content); layout.Children.Add(scroll);
+            var scroll=(ScrollViewer)Scroll(content);
+            var body=new Grid(); body.Children.Add(scroll); layout.Children.Add(body);
+            var flashText=Text("",14,Tone("OnTonalBrush"));
+            var flash=new Border { Background=Tone("TonalBrush"),CornerRadius=new CornerRadius(12),Padding=new Thickness(12,9,12,9),
+                VerticalAlignment=VerticalAlignment.Bottom,IsHitTestVisible=false,Visibility=Visibility.Collapsed,Child=flashText };
+            body.Children.Add(flash);
+            int notice=0;
+            Action<string> notify=async text=>{
+                if (preview || String.IsNullOrEmpty(text)) return;
+                int id=++notice;
+                flashText.Text=text; flash.Visibility=Visibility.Visible; FadeIn(flash);
+                await System.Threading.Tasks.Task.Delay(text.Length>70 ? 4700 : 2800);
+                if (id==notice) flash.Visibility=Visibility.Collapsed;
+            };
             const int pageSize=32;
             int limit=pageSize;
 
@@ -129,17 +185,21 @@ namespace ZapretDesktop
             Action render=null;
             Func<bool> pendingEntry=()=>!String.IsNullOrWhiteSpace(editor.Text);
             Action<string> showError=error=>{
+                if (footer.Visibility!=Visibility.Visible) { notify(error); return; }
                 message.Foreground=Color("#F3B8A7");
                 message.Text=error;
             };
             Action refresh=()=>{
-                bool unsaved=draft.Dirty || pendingEntry();
+                string domain=pendingEntry() ? DomainRoutes.Normalize(editor.Text) : null;
+                bool pending=pendingEntry() && (domain==null || draft.PersonalMode(domain)!=choices[entryMode.SelectedIndex]);
+                bool unsaved=draft.Dirty || pending;
                 save.IsEnabled=unsaved; reset.IsEnabled=unsaved;
                 add.IsEnabled=pendingEntry();
-                footer.Visibility=tab!=RoutesTab.Registries || unsaved ? Visibility.Visible : Visibility.Collapsed;
+                bool appeared=unsaved && footer.Visibility!=Visibility.Visible;
+                footer.Visibility=unsaved ? Visibility.Visible : Visibility.Collapsed;
+                if (appeared) { notice++; flash.Visibility=Visibility.Collapsed; FadeIn(footer); }
                 message.Foreground=Muted;
-                message.Text=unsaved ? "Есть несохранённые изменения" : tab==RoutesTab.Personal ? "Мои домены · "+draft.Personal.Count() :
-                    plan.LegacyService && draft.Services.Any() ? "Для правил сервисов переустанови службу Zapret." : "Маршруты при следующем подключении";
+                message.Text=unsaved ? "Есть несохранённые изменения" : "";
             };
             Func<bool> stageEntry=()=>{
                 if (!pendingEntry()) return true;
@@ -156,19 +216,27 @@ namespace ZapretDesktop
                 if (busy) throw new InvalidOperationException("Дождись завершения текущей проверки и нажми «Сохранить изменения» снова.");
                 if (!AutoStart.SamePath(Root,root)) throw new InvalidOperationException("Набор изменился. Открой вкладку заново.");
                 if (!stageEntry()) return false;
-                bool changed=draft.Dirty;
-                if (!preview || previewPersonalRoutes) draft.Save();
+                bool changed=draft.Dirty,appChanges=draft.Apps.Dirty;
+                if (preview && !Path.GetFullPath(root).StartsWith(Path.GetFullPath(Path.Combine(data,"preview-bundle"))+"\\",StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Проверка может сохранять правила только в демонстрационном наборе.");
+                draft.Save();
                 draft=new DomainRoutes(root); render();
-                message.Foreground=Accent;
-                message.Text=changed ? "Сохранено. Переподключись на главной, чтобы применить правила." : "Правило уже сохранено.";
-                if (draft.Configured.Any(d=>draft.Mode(d)==RouteMode.Vpn) && vpnProfiles.Current==null)
-                    message.Text="Сохранено. Для маршрутов VPN выбери сервер на главной.";
-                if (plan.LegacyService && draft.Services.Any()) message.Text="Сохранено. Для правил сервисов переустанови службу Zapret.";
+                string result=changed ? "Сохранено. Правила вступят в силу при следующем подключении." : "Правило уже сохранено.";
+                if (draft.HasVpn && vpnProfiles.Current==null)
+                    result="Сохранено. Для маршрутов VPN выбери сервер на главной.";
+                if (plan.LegacyService && draft.Services.Any()) result="Сохранено. Для правил сервисов переустанови службу Zapret.";
+                if (appChanges && !preview) {
+                    if (WantZapret && draft.Apps.Count>0 && !String.IsNullOrEmpty(support))
+                        result="Сохранено. Для правил приложений в Zapret выбери встроенный набор Flowseal 2.";
+                    else if (Engine.ServiceMatches(root))
+                        result="Сохранено. Переподключись с главной. Для запуска через службу переустанови её.";
+                }
                 if (changed) AddLog("Правила маршрутов сохранены.");
+                notify(result);
                 return true;
             };
             leaveEditor=()=>{
-                if (!draft.Dirty && !pendingEntry()) return true;
+                if (preview || !draft.Dirty && !pendingEntry()) return true;
                 var reply=MessageBox.Show(Window,"Сохранить изменения маршрутов?","Маршруты",MessageBoxButton.YesNoCancel);
                 if (reply==MessageBoxResult.Cancel) return false;
                 if (reply==MessageBoxResult.No) return true;
@@ -177,29 +245,36 @@ namespace ZapretDesktop
             };
             Action<string,string[]> edit=(title,domains)=>{
                 bool service=tab==RoutesTab.Services;
-                var values=domains.Select(d=>service ? draft.ServiceMode(d) : draft.PersonalMode(d)).Distinct().ToArray();
+                var values=domains.Select(d=>service ? draft.ServiceMode(d,WantZapret) : draft.PersonalMode(d)).Distinct().ToArray();
                 int personal=service ? domains.Count(d=>draft.PersonalMode(d)!=RouteMode.Default) : 0;
                 string state=String.Join(" · ",domains.GroupBy(pathFor).Select(g=>RouteLabel(g.Key)+(domains.Length==1 ? "" : " ("+g.Count()+")")));
                 ShowRouteOptions(title,domains,state,values.Length==1 ? (RouteMode?)values[0] : null,service,personal,mode=>{
-                    if (service) draft.SetService(domains,mode);
+                    if (service) draft.SetService(domains,mode,WantZapret);
                     else draft.Set(domains,mode);
                     render();
                 });
             };
+            Action<string,RouteMode> editApp=(name,mode)=>{
+                draft.Apps.Set(name,mode);
+                if (search.Text.Length!=0 && !AppMatch(AppInfo(name),search.Text.Trim())) search.Clear();
+                else render();
+            };
             render=()=>{
-                double offset=scroll.VerticalOffset;
+                double offset=MouseScrolling.Offset(scroll);
                 entry.Visibility=tab==RoutesTab.Personal ? Visibility.Visible : Visibility.Collapsed;
                 category.Visibility=tab==RoutesTab.Services ? Visibility.Visible : Visibility.Collapsed;
                 search.Visibility=tab==RoutesTab.Registries ? Visibility.Collapsed : Visibility.Visible;
-                presetsButton.Style=(Style)Window.FindResource(tab==RoutesTab.Services ? "Primary" : "Tonal");
-                domainsButton.Style=(Style)Window.FindResource(tab==RoutesTab.Personal ? "Primary" : "Tonal");
-                registriesButton.Style=(Style)Window.FindResource(tab==RoutesTab.Registries ? "Primary" : "Tonal");
-                search.Tag=tab==RoutesTab.Services ? "Поиск сервиса или домена" : "Поиск по моим доменам";
+                MarkRouteTab(selector,tab);
+                search.Tag=tab==RoutesTab.Services ? "Поиск сервиса или домена" :
+                    tab==RoutesTab.Applications ? "Поиск приложения или процесса" : "Поиск по моим доменам";
                 string query=search.Text.Trim();
                 rows.Children.Clear();
                 if (tab==RoutesTab.Registries) {
                     var registries=RegistryCard(root);
                     rows.Children.Add(registries);
+                } else if (tab==RoutesTab.Applications) {
+                    if (!compatibilityChecked) { support=ProcessEngine.Compatibility(root); compatibilityChecked=true; }
+                    RenderAppRules(rows,draft,query,limit,editApp,()=>{ limit+=pageSize; render(); },support);
                 } else if (tab==RoutesTab.Services) {
                     string selectedCategory=category.SelectedIndex>0 ? categories[category.SelectedIndex-1].Key : null;
                     var matches=RouteCatalog.Filter(selectedCategory,query).ToArray();
@@ -228,27 +303,48 @@ namespace ZapretDesktop
             };
             Action<RoutesTab> selectTab=next=>{
                 if (tab==RoutesTab.Registries && next!=tab) plan=ReadRoutePlan(root);
-                tab=next; limit=pageSize; search.Clear(); render(); scroll.ScrollToTop();
+                if (tab==next) {scroll.ScrollToTop(); return;}
+                tab=next; limit=pageSize; flash.Visibility=Visibility.Collapsed;
+                if (search.Text.Length!=0) search.Clear(); else render();
+                scroll.ScrollToTop(); TabFade(content);
             };
             presetsButton.Click+=(s,e)=>selectTab(RoutesTab.Services);
             domainsButton.Click+=(s,e)=>selectTab(RoutesTab.Personal);
+            appButton.Click+=(s,e)=>selectTab(RoutesTab.Applications);
             registriesButton.Click+=(s,e)=>selectTab(RoutesTab.Registries);
             Action filter=()=>{ limit=pageSize; render(); scroll.ScrollToTop(); };
             category.SelectionChanged+=(s,e)=>filter();
             search.TextChanged+=(s,e)=>filter();
             editor.TextChanged+=(s,e)=>refresh();
+            entryMode.SelectionChanged+=(s,e)=>refresh();
             Action addDomain=()=>{
                 if (SweepLocked || !pendingEntry() || !stageEntry()) return;
                 render();
                 scroll.ScrollToTop();
-                message.Text=draft.Dirty ? "Правила готовы. Нажми «Сохранить изменения»." : "Такое правило уже сохранено.";
+                if (!draft.Dirty) notify("Такое правило уже сохранено.");
             };
             add.Click+=(s,e)=>addDomain();
             editor.KeyDown+=(s,e)=>{ if (e.Key==Key.Enter) { e.Handled=true; addDomain(); } };
             save.Click+=(s,e)=>{ if (!SweepLocked) try { commit(); } catch (Exception error) { showError(error.Message); } };
             reset.Click+=(s,e)=>{ draft=new DomainRoutes(root); editor.Clear(); render(); };
             render();
+            if (preview && !previewApps && footer.Visibility!=Visibility.Collapsed)
+                throw new InvalidOperationException("Панель сохранения видна без изменений.");
+            if (previewApps && footer.Visibility!=Visibility.Visible)
+                throw new InvalidOperationException("Панель сохранения скрыта после добавления приложения.");
             if (previewPersonalRoutes) {
+                search.Text="example"; search.Clear();
+                if (footer.Visibility!=Visibility.Collapsed) throw new InvalidOperationException("Панель реагирует на поиск.");
+                editor.Text="unsaved.example";
+                if (footer.Visibility!=Visibility.Visible) throw new InvalidOperationException("Панель скрыта при вводе домена.");
+                editor.Clear();
+                editApp("preview.exe",RouteMode.Vpn);
+                if (footer.Visibility!=Visibility.Visible) throw new InvalidOperationException("Панель скрыта после добавления EXE.");
+                editApp("preview.exe",RouteMode.Default);
+                if (footer.Visibility!=Visibility.Collapsed) throw new InvalidOperationException("Панель осталась после отката.");
+                editor.Text="unsaved.example";
+                reset.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                if (footer.Visibility!=Visibility.Collapsed) throw new InvalidOperationException("Панель осталась после отмены.");
                 const string example="preview-route.example";
                 editor.Text=example;
                 save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -259,7 +355,7 @@ namespace ZapretDesktop
                 if (draft.Dirty || new DomainRoutes(root).Mode(example)!=RouteMode.Exclude) throw new InvalidOperationException("Не удалось сохранить изменённое правило домена.");
                 editor.Text=example; entryMode.SelectedIndex=2;
                 save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                if (draft.Dirty || new DomainRoutes(root).Mode(example)!=RouteMode.Vpn) throw new InvalidOperationException("Не удалось сохранить маршрут VPN.");
+                if (draft.Dirty || footer.Visibility!=Visibility.Collapsed || new DomainRoutes(root).Mode(example)!=RouteMode.Vpn) throw new InvalidOperationException("Не удалось сохранить маршрут VPN.");
             }
             return layout;
         }
@@ -325,23 +421,28 @@ namespace ZapretDesktop
                 throw new InvalidOperationException("Останови текущую стратегию Zapret Desktop, чтобы обновить список.");
         }
 
-        DockPanel RouteRow(string title,string hint,string status)
+        DockPanel RouteRow(string title,string hint,string status,FrameworkElement badge=null)
         {
             var label=Text(title,16,null);
             label.TextTrimming=TextTrimming.CharacterEllipsis; label.TextWrapping=TextWrapping.NoWrap;
-            var left=Stack(label);
+            var left=Stack(label); left.VerticalAlignment=VerticalAlignment.Center;
             if (hint!=null) left.Children.Add(Text(hint,13,Muted));
             var chip=new Border { Background=(Brush)Window.FindResource("TonalBrush"),CornerRadius=new CornerRadius(6),
                 Padding=new Thickness(8,5,8,5),Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Center,Child=Text(status,12,Accent) };
             var row=new DockPanel { ToolTip=title };
-            DockPanel.SetDock(chip,Dock.Right); row.Children.Add(chip); row.Children.Add(left);
+            DockPanel.SetDock(chip,Dock.Right); row.Children.Add(chip);
+            if (badge!=null) {
+                badge.Margin=new Thickness(0,0,11,0); badge.VerticalAlignment=VerticalAlignment.Center;
+                row.Children.Add(badge);
+            }
+            row.Children.Add(left);
             return row;
         }
-        void AddRouteRow(StackPanel rows,string title,string hint,string status,Action select)
+        void AddRouteRow(StackPanel rows,string title,string hint,string status,Action select,FrameworkElement badge=null)
         {
             var button=Button("",select,false,false);
             System.Windows.Automation.AutomationProperties.SetName(button,title+" · "+status);
-            button.Content=RouteRow(title,hint,status); button.HorizontalContentAlignment=HorizontalAlignment.Stretch; button.Padding=new Thickness(12,9,12,9);
+            button.Content=RouteRow(title,hint,status,badge); button.HorizontalContentAlignment=HorizontalAlignment.Stretch; button.Padding=new Thickness(12,9,12,9);
             button.Margin=new Thickness(0,0,0,6); rows.Children.Add(button);
         }
 
@@ -352,17 +453,19 @@ namespace ZapretDesktop
                 last==1 ? "домен" : last>=2 && last<=4 ? "домена" : "доменов";
             string hint=domains.Length+" "+unit;
             if (!WantVpn && domains.Any(d=>draft.Mode(d)==RouteMode.Vpn)) hint+=" · VPN выключен";
-            else if (!WantZapret && domains.Any(d=>draft.Mode(d)==RouteMode.Zapret)) hint+=" · Zapret выключен";
-            var group=new Expander { Header=RouteRow(title,hint,status), Foreground=Muted, HorizontalContentAlignment=HorizontalAlignment.Stretch };
+            else if (!WantZapret && domains.Any(d=>draft.Mode(d,false)==RouteMode.Zapret)) hint+=" · Zapret выключен";
+            var group=new Expander { Header=RouteRow(title,hint,status,ServiceBadge(title)), Foreground=Muted, HorizontalContentAlignment=HorizontalAlignment.Stretch };
             Action show=()=>{
                 if (group.Content!=null) return;
                 var list=Stack(Button("Правило для всего сервиса",()=>edit(title,domains),false,false));
                 foreach (string domain in domains)
                     AddRouteRow(list,domain,RouteHint(draft,domain,true),RouteLabel(pathFor(domain)),()=>edit(domain,new[]{domain}));
                 group.Content=list;
-                FadeIn(list);
             };
-            group.Expanded+=(s,e)=>{ expanded.Add(title); show(); };
+            group.Expanded+=(s,e)=>{
+                expanded.Add(title); show();
+                if (group.IsLoaded) TabFade((UIElement)group.Content);
+            };
             group.Collapsed+=(s,e)=>expanded.Remove(title);
             group.IsExpanded=expanded.Contains(title);
             if (group.IsExpanded) show();

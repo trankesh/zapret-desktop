@@ -24,8 +24,27 @@ foreach ($archive in $archives) {
     }
     $files+=$file
 }
-$files+=Join-Path $root 'licenses\SOURCES.md'
-$files+=Get-ChildItem -LiteralPath (Join-Path $root 'licenses') -File -Filter '*.txt' | ForEach-Object FullName
+# Preserve document paths so license links also resolve in the sources ZIP.
+$files+=Join-Path $root 'licenses'
+$files+=Join-Path $root 'THIRD-PARTY-NOTICES.md'
 $path=Join-Path $dist ('Zapret-Desktop-'+$version+'-third-party-sources.zip')
 Compress-Archive -LiteralPath $files -DestinationPath $path -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$package=[IO.Compression.ZipFile]::Open($path,[IO.Compression.ZipArchiveMode]::Update)
+try {
+    foreach ($relative in @('assets/bundle/NOTICE.md','assets/bundle/LICENSE-Flowseal.txt','assets/fonts/OFL.txt')) {
+        $null=[IO.Compression.ZipFileExtensions]::CreateEntryFromFile($package,(Join-Path $root $relative),$relative)
+    }
+} finally { $package.Dispose() }
+$package=[IO.Compression.ZipFile]::OpenRead($path)
+try {
+    foreach ($archive in $archives) {
+        $entry=$package.GetEntry($archive.Name)
+        if (!$entry) {throw ('Missing source in ZIP: '+$archive.Name)}
+        $stream=$entry.Open()
+        try {
+            if ((Get-FileHash -InputStream $stream).Hash -ne $archive.Hash) { throw ('Packaged source checksum mismatch: '+$archive.Name) }
+        } finally { $stream.Dispose() }
+    }
+} finally { $package.Dispose() }
 Write-Output ('Verified corresponding sources: '+$path)

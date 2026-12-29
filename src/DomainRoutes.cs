@@ -13,10 +13,12 @@ namespace ZapretDesktop
     internal sealed class DomainRoutes
     {
         const string Placeholder = "domain.example.abc";
+        internal readonly ApplicationRoutes Apps;
+        internal bool HasVpn { get { return Apps.Has(RouteMode.Vpn) || Configured.Any(d=>Mode(d)==RouteMode.Vpn); } }
         readonly string includePath, excludePath, vpnPath;
         readonly string originalInclude, originalExclude, originalVpn;
-        readonly string servicePath,serviceInclude,serviceExclude;
-        readonly string originalServices,originalServiceInclude,originalServiceExclude;
+        readonly string servicePath,serviceAuto,serviceInclude,serviceExclude;
+        readonly string originalServices,originalAuto,originalServiceInclude,originalServiceExclude;
         readonly Dictionary<string,RouteMode> services=new Dictionary<string,RouteMode>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string,RouteMode> serviceEdits=new Dictionary<string,RouteMode>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, RouteMode> edits=new Dictionary<string, RouteMode>(StringComparer.OrdinalIgnoreCase);
@@ -24,6 +26,7 @@ namespace ZapretDesktop
 
         internal DomainRoutes(string root)
         {
+            Apps=new ApplicationRoutes(root);
             includePath=Path.Combine(root,"lists","list-general-user.txt");
             excludePath=Path.Combine(root,"lists","list-exclude-user.txt");
             vpnPath=Path.Combine(root,"lists","list-vpn-user.txt");
@@ -34,9 +37,11 @@ namespace ZapretDesktop
             include=Domains(originalInclude);
             exclude=Domains(originalExclude);
             servicePath=Path.Combine(root,"lists","routes-services.tsv");
+            serviceAuto=Path.Combine(root,"lists","routes-services-auto.txt");
             serviceInclude=Path.Combine(root,"lists","list-general-services.txt");
             serviceExclude=Path.Combine(root,"lists","list-exclude-services.txt");
             originalServices=Read(servicePath);
+            originalAuto=Read(serviceAuto);
             originalServiceInclude=Read(serviceInclude);
             originalServiceExclude=Read(serviceExclude);
             foreach (string line in Lines(originalServices)) {
@@ -48,6 +53,10 @@ namespace ZapretDesktop
                     throw new InvalidDataException("Проверь формат правил в routes-services.tsv.");
                 services.Add(parts[0],mode);
             }
+            // Older versions reject "Default" in the TSV. Remember explicit
+            // automatic routing separately and let a newer manual rule win.
+            foreach (string domain in Domains(originalAuto))
+                if (!services.ContainsKey(domain)) services.Add(domain,RouteMode.Default);
         }
 
         static string Read(string path) { return File.Exists(path) ? File.ReadAllText(path) : null; }
@@ -80,7 +89,7 @@ namespace ZapretDesktop
             return Lines(text).Select(Entry).Where(entry=>entry!=null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
-        internal bool Dirty { get { return edits.Count>0 || serviceEdits.Count>0; } }
+        internal bool Dirty { get { return edits.Count>0 || serviceEdits.Count>0 || Apps.Dirty; } }
         internal RouteMode PersonalMode(string domain)
         {
             RouteMode changed;
@@ -88,35 +97,48 @@ namespace ZapretDesktop
             if (vpn.Contains(domain)) return RouteMode.Vpn;
             return exclude.Contains(domain) ? RouteMode.Exclude : include.Contains(domain) ? RouteMode.Zapret : RouteMode.Default;
         }
-        internal RouteMode ServiceMode(string domain)
+        RouteMode SavedService(string domain,bool zapret)
         {
             RouteMode mode;
-            return serviceEdits.TryGetValue(domain,out mode) || services.TryGetValue(domain,out mode) ? mode : RouteMode.Default;
+            return services.TryGetValue(domain,out mode) ? mode : RouteCatalog.DefaultMode(domain,zapret);
         }
-        internal RouteMode Mode(string domain)
+        internal RouteMode ServiceMode(string domain,bool zapret=true)
+        {
+            RouteMode mode;
+            return serviceEdits.TryGetValue(domain,out mode) ? mode : SavedService(domain,zapret);
+        }
+        internal RouteMode Mode(string domain,bool zapret=true)
         {
             var personal=PersonalMode(domain);
-            return personal==RouteMode.Default ? ServiceMode(domain) : personal;
+            return personal==RouteMode.Default ? ServiceMode(domain,zapret) : personal;
         }
         internal IEnumerable<string> Personal
         {
             get { return include.Concat(exclude).Concat(vpn).Concat(edits.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(domain=>domain!=Placeholder && PersonalMode(domain)!=RouteMode.Default).OrderBy(domain=>domain,StringComparer.OrdinalIgnoreCase); }
         }
-        internal IEnumerable<string> Services
+        IEnumerable<string> ManualServices
         {
-            get { return services.Keys.Union(serviceEdits.Keys).Where(d=>ServiceMode(d)!=RouteMode.Default).OrderBy(d=>d,StringComparer.Ordinal); }
+            get { return services.Keys.Union(serviceEdits.Keys).OrderBy(d=>d,StringComparer.Ordinal); }
         }
-        internal IEnumerable<string> Configured
+        IEnumerable<string> ServiceDomains(bool zapret)
         {
-            get { return Personal.Union(Services); }
+            var domains=ManualServices;
+            if (zapret) domains=domains.Union(RouteCatalog.ZapretDefaults);
+            return domains.Where(d=>ServiceMode(d,zapret)!=RouteMode.Default).OrderBy(d=>d,StringComparer.Ordinal);
         }
-        internal void SetService(IEnumerable<string> domains,RouteMode mode)
+        internal IEnumerable<string> Services { get { return ServiceDomains(true); } }
+        internal IEnumerable<string> Configured { get { return ConnectionDomains(true); } }
+        internal IEnumerable<string> ConnectionDomains(bool zapret)
+        {
+            // Implicit defaults must not punch holes in a VPN-only tunnel.
+            return Personal.Union(ServiceDomains(zapret));
+        }
+        internal void SetService(IEnumerable<string> domains,RouteMode mode,bool zapret=true)
         {
             foreach (string domain in domains) {
                 if (domain==Placeholder || Normalize(domain)!=domain) throw new InvalidDataException("Проверь имя домена.");
-                RouteMode original;
-                services.TryGetValue(domain,out original);
+                var original=SavedService(domain,zapret);
                 if (mode==original) serviceEdits.Remove(domain);
                 else serviceEdits[domain]=mode;
             }
@@ -170,8 +192,10 @@ namespace ZapretDesktop
         void Save(bool sync)
         {
             if (!Dirty && !sync) return;
+            Apps.CheckUnchanged();
             if (Read(includePath)!=originalInclude || Read(excludePath)!=originalExclude || Read(vpnPath)!=originalVpn ||
-                Read(servicePath)!=originalServices || Read(serviceInclude)!=originalServiceInclude || Read(serviceExclude)!=originalServiceExclude)
+                Read(servicePath)!=originalServices || Read(serviceAuto)!=originalAuto ||
+                Read(serviceInclude)!=originalServiceInclude || Read(serviceExclude)!=originalServiceExclude)
                 throw new IOException("Файлы изменились в другой программе. Открой вкладку заново и повтори правки.");
             string nextInclude=Render(originalInclude,RouteMode.Zapret);
             string nextExclude=Render(originalExclude,RouteMode.Exclude);
@@ -189,14 +213,21 @@ namespace ZapretDesktop
                 });
             };
             try {
+                Apps.Write(sync,write);
                 if (saveInclude) write(includePath,originalInclude,nextInclude);
                 if (saveExclude) write(excludePath,originalExclude,nextExclude);
                 if (saveVpn) write(vpnPath,originalVpn,Render(originalVpn,RouteMode.Vpn));
-                if (sync || serviceEdits.Count>0 || originalServices!=null) {
+                if (sync || edits.Count>0 || serviceEdits.Count>0) {
                     write(serviceInclude,originalServiceInclude,ServiceList(RouteMode.Zapret));
                     write(serviceExclude,originalServiceExclude,ServiceList(RouteMode.Exclude));
-                    if (serviceEdits.Count>0)
-                        write(servicePath,originalServices,String.Concat(Services.Select(d=>d+"\t"+ServiceMode(d)+"\r\n")));
+                    if (serviceEdits.Count>0) {
+                        var manual=ManualServices.ToArray();
+                        string rules=String.Concat(manual.Where(d=>ServiceMode(d)!=RouteMode.Default).Select(d=>d+"\t"+ServiceMode(d)+"\r\n"));
+                        string auto=String.Concat(manual.Where(d=>ServiceMode(d)==RouteMode.Default &&
+                            RouteCatalog.DefaultMode(d,true)!=RouteMode.Default).Select(d=>d+"\r\n"));
+                        if (originalServices!=null || rules.Length>0) write(servicePath,originalServices,rules);
+                        if (originalAuto!=null || auto.Length>0) write(serviceAuto,originalAuto,auto);
+                    }
                 }
             }
             catch {

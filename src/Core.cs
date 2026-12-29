@@ -23,6 +23,7 @@ namespace ZapretDesktop
         public string Root { get; set; }
         public string BundleProfile { get; set; }
         public string Strategy { get; set; }
+        public string[] FavoriteStrategies { get; set; }
         public string ConnectionMode { get; set; }
         public bool AdvancedMode { get; set; }
         public string AccentColor { get; set; }
@@ -210,7 +211,7 @@ namespace ZapretDesktop
         }
         public static string Arguments(Strategy strategy, string root, GameFilter filter)
         {
-            return RegistryRoutes.Apply(root,StrategyFakes.Apply(strategy,root,RawArguments(strategy,root,filter)));
+            return ProcessEngine.Apply(root,RegistryRoutes.Apply(root,StrategyFakes.Apply(strategy,root,RawArguments(strategy,root,filter))));
         }
         internal static string RawArguments(Strategy strategy, string root, GameFilter filter)
         {
@@ -310,14 +311,14 @@ namespace ZapretDesktop
             using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\zapret"))
             {
                 string image = key == null ? "" : Convert.ToString(key.GetValue("ImagePath"));
-                return new[] {"winws.exe","winws2.exe"}.Select(name=>Path.Combine(root,"bin",name)).Any(exe=>
+                return new[] {"winws.exe","winws2.exe",ProcessEngine.FileName}.Select(name=>Path.Combine(root,"bin",name)).Any(exe=>
                     image.StartsWith("\"" + exe + "\"", StringComparison.OrdinalIgnoreCase) ||
                     image.StartsWith(exe + " ", StringComparison.OrdinalIgnoreCase) || String.Equals(image,exe,StringComparison.OrdinalIgnoreCase));
             }
         }
         public static bool AnyWinws()
         {
-            foreach (string name in new[] {"winws","winws2"}) {
+            foreach (string name in new[] {"winws","winws2",Path.GetFileNameWithoutExtension(ProcessEngine.FileName)}) {
                 var processes=Process.GetProcessesByName(name);
                 foreach (var process in processes) process.Dispose();
                 if (processes.Length!=0) return true;
@@ -325,7 +326,7 @@ namespace ZapretDesktop
             return false;
         }
         public static void RequireAdmin() { if (!IsAdmin) throw new InvalidOperationException("Запустите Zapret с правами администратора."); }
-        public async Task Start(Strategy strategy, string root, CancellationToken token, bool allowIdleService=false)
+        public async Task Start(Strategy strategy, string root, CancellationToken token, bool allowIdleService=false, bool tunnelApps=false)
         {
             RequireAdmin();
             string state=ServiceState();
@@ -333,12 +334,19 @@ namespace ZapretDesktop
                 throw new InvalidOperationException("Для отдельного запуска и перебора удалите службу zapret на вкладке «Настройки».");
             if (Running) throw new InvalidOperationException("Сначала остановите текущую стратегию.");
             if (AnyWinws()) throw new InvalidOperationException("Уже запущен winws или winws2. Отключи обход в приложении, которое его запустило.");
-            Bundle.EnsureUserLists(root);
-            string args = Bundle.Arguments(strategy, root, GameFilter.Read(root));
+            string args=await Task.Run(()=>{
+                token.ThrowIfCancellationRequested();
+                Bundle.EnsureUserLists(root);
+                string compiled=Bundle.Arguments(strategy,root,GameFilter.Read(root));
+                return tunnelApps ? ProcessEngine.WithTunnel(compiled) : compiled;
+            },token);
+            token.ThrowIfCancellationRequested();
+            string executable=await Task.Run(()=>ProcessEngine.ForLaunch(root,strategy,args),token);
+            token.ThrowIfCancellationRequested();
             // Flowseal enables timestamps before starting strategies that use fooling=ts.
             await RunTool("netsh.exe", new[] { "interface", "tcp", "set", "global", "timestamps=enabled" }, token);
             token.ThrowIfCancellationRequested();
-            var info = new ProcessStartInfo(Bundle.EnginePath(root,strategy), args) {
+            var info = new ProcessStartInfo(executable, args) {
                 WorkingDirectory = Path.Combine(root, "bin"), UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             };
@@ -355,11 +363,23 @@ namespace ZapretDesktop
             }
             catch { Stop(); throw; }
         }
+        static void StopOwned(Process process)
+        {
+            try { if (!process.HasExited) { process.Kill(); process.WaitForExit(4000); } }
+            finally { process.Dispose(); }
+        }
         public void Stop()
         {
-            if (Owned == null) return;
-            try { if (!Owned.HasExited) { Owned.Kill(); Owned.WaitForExit(4000); } }
-            finally { Owned.Dispose(); Owned = null; Active = null; }
+            var process=Owned; if (process==null) return;
+            Owned=null; Active=null;
+            StopOwned(process);
+            Log("Процесс интерфейса остановлен.");
+        }
+        public async Task StopAsync()
+        {
+            var process=Owned; if (process==null) return;
+            Owned=null; Active=null;
+            await Task.Run(()=>StopOwned(process));
             Log("Процесс интерфейса остановлен.");
         }
         public static string Quote(string value)
@@ -394,12 +414,21 @@ namespace ZapretDesktop
             if (AnyWinws()) throw new InvalidOperationException("Сначала остановите winws.");
             Bundle.EnsureUserLists(root);
             string args = Bundle.Arguments(strategy, root, GameFilter.Read(root));
+            string executable=await Task.Run(()=>ProcessEngine.ForLaunch(root,strategy,args),token);
             await RunTool("netsh.exe", new[] { "interface", "tcp", "set", "global", "timestamps=enabled" }, token);
-            await RunTool("sc.exe", new[] { "create", "zapret", "binPath=", Quote(Bundle.EnginePath(root,strategy)) + " " + args, "start=", "demand", "DisplayName=", "zapret" }, token);
+            await RunTool("sc.exe", new[] { "create", "zapret", "binPath=", Quote(executable) + " " + args, "start=", "demand", "DisplayName=", "zapret" }, token);
             using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\zapret", true)) key.SetValue("zapret-discord-youtube", strategy.Name);
             await RunTool("sc.exe", new[] {"description","zapret","Zapret DPI bypass software"},token);
             await ServiceAction(root, "start", token);
             Log("Служба установлена и запущена: " + strategy.Name);
+        }
+        internal static bool ServiceHasAppSettings(string root)
+        {
+            using (var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\zapret")) {
+                string args=key==null ? "" : Convert.ToString(key.GetValue("ImagePath"));
+                var apps=new ApplicationRoutes(root);
+                return ProcessEngine.UsesRules(args) || apps.Count!=0;
+            }
         }
         public static async Task ServiceAction(string root, string action, CancellationToken token)
         {
@@ -411,6 +440,17 @@ namespace ZapretDesktop
                 if (action == "start")
                 {
                     if (state == ServiceControllerStatus.Running) return;
+                    using (var key=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\zapret")) {
+                        string args=key==null ? "" : Convert.ToString(key.GetValue("ImagePath"));
+                        var apps=new ApplicationRoutes(root);
+                        if (args.IndexOf("--applist=gui_direct:",StringComparison.Ordinal)>=0 != (apps.Has(RouteMode.Vpn) || apps.Has(RouteMode.Exclude)) ||
+                            args.IndexOf("--applist=gui_zapret:",StringComparison.Ordinal)>=0 != apps.Has(RouteMode.Zapret))
+                            throw new InvalidOperationException("Правила приложений изменились. Переустанови службу или подключись с главной.");
+                        if (ProcessEngine.UsesRules(args)) apps.RequireLists();
+                        string side=Path.Combine(root,"bin",ProcessEngine.FileName);
+                        if (args.StartsWith(Quote(side),StringComparison.OrdinalIgnoreCase) || args.StartsWith(side+" ",StringComparison.OrdinalIgnoreCase))
+                            ProcessEngine.Verify(side);
+                    }
                     svc.Start(); await Task.Run(() => svc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)));
                 }
                 else

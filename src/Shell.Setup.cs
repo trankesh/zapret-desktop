@@ -12,7 +12,7 @@ namespace ZapretDesktop
     public sealed partial class Shell
     {
         bool setupVisible;
-        int setupStep = 1;
+        int setupStep = 1,renderedStep;
         HostsPlan hostsPlan;
         string hostsRemote, ipsetRemote;
         string hostsNote = "Ещё не проверяли", ipsetNote = "Ещё не проверяли";
@@ -23,7 +23,7 @@ namespace ZapretDesktop
         string setupMode,setupServer;
         bool? setupAllTraffic;
         void ClearSetupChoice() { setupMode=null; setupServer=null; setupAllTraffic=null; }
-        void StartSetup() { StopSetupCheck(); ClearSetupChoice(); setupVisible = true; setupStep = 1; RenderSetup(); }
+        void StartSetup() { CancelVpnBackground(); StopSetupCheck(); ClearSetupChoice(); setupVisible = true; setupStep = 1; RenderSetup(); }
         public void PreviewSetup(int step)
         {
             if (!preview) throw new InvalidOperationException();
@@ -57,6 +57,9 @@ namespace ZapretDesktop
         }
         void RenderSetup()
         {
+            int from=currentPage=="Setup" ? renderedStep : 0;
+            renderedStep=setupStep;
+            UnbindSessionClock(); liveState=null;
             actions.Clear(); leaveEditor=null; gameToggle=null; gameCaption=null; testResults=null; testProgress=null; serviceState=null; logItems=null; connect=null; installedVersionText=null;
             currentTestButton=null; cancelTest=null; testMeter=null;
             strategyOverlay=null; homeRoot=null; currentPage="Setup";
@@ -133,7 +136,7 @@ namespace ZapretDesktop
                 string mode=WantVpn ? (WantZapret ? "Zapret и VPN" : "VPN") : "Zapret";
                 bool needsSites=WantVpn && !vpnProfiles.AllTraffic && !HasVpnRoutes();
                 content.Children.Add(Text(mode,21,null)); Gap(content,8);
-                content.Children.Add(Text(needsSites ? "Чтобы подключить VPN, выбери сайты в «Маршрутах» и задай для них «Через VPN»." :
+                content.Children.Add(Text(needsSites ? "Чтобы подключить VPN, выбери сайты или приложения в «Маршрутах» и задай для них «Через VPN»." :
                     WantZapret ? "Сначала попробуй текущую стратегию. Если сайты не откроются, запусти автоподбор во вкладке «Проверка»." :
                     "Нажми «Подключить» на главной. Там же можно сменить сервер.",15,Muted));
                 Gap(content,18); content.Children.Add(StartupCard());
@@ -145,6 +148,7 @@ namespace ZapretDesktop
             var layout=new Grid(); layout.RowDefinitions.Add(new RowDefinition()); layout.RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
             layout.Children.Add(Scroll(content)); navigation.Margin=new Thickness(0,16,0,0); Grid.SetRow(navigation,1); layout.Children.Add(navigation);
             Find<ContentControl>("Page").Content=layout;
+            if (setupStep!=from) EnterPage(from>setupStep);
             if(busy) foreach(var button in actions) button.IsEnabled=false;
         }
         void PrepareBundle(bool replace,Action next)

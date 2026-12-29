@@ -15,43 +15,50 @@ using Microsoft.Win32.SafeHandles;
 
 namespace ZapretDesktop
 {
-    internal static class VpnConfiguration
+    internal static partial class VpnConfiguration
     {
         internal static string Build(VpnNode node,DomainRoutes routes,bool all)
         {
+            var config=Tunnel(routes,all,null);
+            config["outbounds"]=new object[]{ new { type="direct",tag="direct" },VpnImport.Sanitize(node.Outbound) };
+            return VpnProfiles.Json.Serialize(config);
+        }
+        internal static Dictionary<string,object> Tunnel(DomainRoutes routes,bool all,string[] workers,bool combined=false)
+        {
             var routeRules=new List<object> { new { port=53,action="hijack-dns" },new { action="sniff" } };
-            if (node.Bridge) routeRules.Insert(0,new { process_path=node.HelperPath,action="route",outbound="direct" });
+            if (workers!=null) routeRules.Insert(0,new { process_path=workers,action="route",outbound="direct" });
             var dnsRules=new List<object>();
-            if (node.Bridge && !String.IsNullOrEmpty(node.Endpoint) && Uri.CheckHostName(node.Endpoint)==UriHostNameType.Dns)
-                dnsRules.Add(new { domain=node.Endpoint,action="route",server="base" });
+            if (routes.Apps.Count!=0) {
+                // Preserve local access and core loop prevention even with a VPN app rule.
+                routeRules.Add(new { ip_is_private=true,action="route",outbound="direct" });
+                routes.Apps.ApplyVpn(routeRules,dnsRules,combined);
+            }
             // More specific rules precede a parent suffix, including explicit direct exceptions.
-            var groups=routes.Configured.GroupBy(d=>new { Depth=d.Count(c=>c=='.'),Vpn=routes.Mode(d)==RouteMode.Vpn })
+            var groups=routes.ConnectionDomains(combined).GroupBy(d=>new { Depth=d.Count(c=>c=='.'),Vpn=routes.Mode(d,combined)==RouteMode.Vpn })
                 .OrderByDescending(g=>g.Key.Depth);
             foreach (var group in groups) {
                 var domains=group.ToArray();
                 routeRules.Add(new { domain_suffix=domains,action="route",outbound=group.Key.Vpn ? "vpn" : "direct" });
                 dnsRules.Add(new { domain_suffix=domains,action="route",server=group.Key.Vpn ? "remote" : "base" });
             }
-            routeRules.Add(new { ip_is_private=true,action="route",outbound="direct" });
-            var config=new {
-                log=new { level="info",timestamp=false },
-                dns=new {
+            if (routes.Apps.Count==0) routeRules.Add(new { ip_is_private=true,action="route",outbound="direct" });
+            return new Dictionary<string,object> {
+                {"log",new { level="info",timestamp=false }},
+                {"dns",new {
                     servers=new object[] {
                         new { type="https",tag="base",server="1.1.1.1" },
                         new { type="https",tag="remote",server="1.1.1.1",detour="vpn" }
                     },
                     rules=dnsRules,reverse_mapping=true,final=all ? "remote" : "base"
-                },
-                inbounds=new[]{ new { type="tun",interface_name="ZapretVPN",address=new[]{"172.28.97.1/30","fd17:91:21::1/126"},
-                    mtu=1400,auto_route=true,strict_route=true,stack="mixed" } },
-                outbounds=new object[]{ new { type="direct",tag="direct" },VpnImport.Sanitize(node.Outbound) },
-                route=new { auto_detect_interface=true,default_domain_resolver="base",rules=routeRules,final=all ? "vpn" : "direct" }
+                }},
+                {"inbounds",new[]{ new { type="tun",interface_name="ZapretVPN",address=new[]{"172.28.97.1/30","fd17:91:21::1/126"},
+                    mtu=1400,auto_route=true,strict_route=true,stack="mixed" } }},
+                {"route",new { auto_detect_interface=true,default_domain_resolver="base",rules=routeRules,final=all ? "vpn" : "direct" }}
             };
-            return VpnProfiles.Json.Serialize(config);
         }
     }
 
-    internal sealed class VpnCore : IDisposable
+    internal sealed partial class VpnCore : IDisposable
     {
         internal const string Version="1.14.9";
         internal const string XrayFile="zapret-xray-26.11.9.exe";
@@ -69,7 +76,10 @@ namespace ZapretDesktop
             xray=useXray;
             file=Path.Combine(data,"vpn",xray ? XrayFile : "sing-box-"+Version+".exe");
         }
-        internal bool Running { get { return process!=null && !process.HasExited && (helper==null || helper.Running); } }
+        internal bool Running { get {
+            return process!=null && !process.HasExited && (helper==null || helper.Running) &&
+                applicationRelays.All(relay=>relay.Running);
+        } }
         internal bool UnexpectedExit { get { return process!=null && !Running; } }
         internal bool Locked { get { return firewall!=null; } }
         internal bool Engaged { get { return Running || Locked; } }
@@ -125,29 +135,36 @@ namespace ZapretDesktop
                 throw new InvalidOperationException("Windows не разрешила привязать VPN к приложению. Запуск отменён.");
         }
 
-        internal async Task Start(VpnNode node,DomainRoutes routes,bool all,bool protect,CancellationToken token)
+        internal async Task Start(VpnNode node,DomainRoutes routes,bool all,bool protect,CancellationToken token,bool combined)
         {
             if (Engaged) throw new InvalidOperationException("Сначала отключи VPN.");
             Stop();
             try {
-                if (node.Xhttp) {
-                    var listener=new TcpListener(IPAddress.Loopback,0);
-                    int port;
-                    try { listener.Start(); port=((IPEndPoint)listener.LocalEndpoint).Port; }
-                    finally { listener.Stop(); }
-                    string secret=Guid.NewGuid().ToString("N");
-                    helper=new VpnCore(Path.GetDirectoryName(Path.GetDirectoryName(file)),true);
-                    await helper.Launch(node.Name,VpnImport.XrayConfig(node,port,secret),token);
-                    string endpoint=node.Outbound["server"].ToString();
-                    node=VpnImport.Bridge(node.Name,port,secret);
-                    node.Endpoint=endpoint; node.HelperPath=helper.file;
-                }
-                await Launch(node.Name,VpnConfiguration.Build(node,routes,all),token);
-                if (protect) firewall=VpnFirewall.Enable(file);
+                await StartSelector(node,routes,all,token,0,combined);
+                if (protect) firewall=VpnFirewall.Enable(ActiveEnginePaths());
                 if (!Running) throw new InvalidOperationException("Ядро VPN остановилось при запуске.");
             } catch { Stop(); throw; }
         }
 
+
+        static readonly object startLock=new object();
+        static void StartWithoutPreamble(Process child)
+        {
+            // .NET Framework flushes its StreamWriter in Process.Start, before the
+            // caller sees BaseStream. Even writing raw bytes then leaves a UTF-8 BOM.
+            lock (startLock) {
+                var old=Console.InputEncoding;
+                bool reset=old.CodePage==Encoding.UTF8.CodePage && old.GetPreamble().Length!=0;
+                if (reset) Console.InputEncoding=new UTF8Encoding(false);
+                try { child.Start(); }
+                finally {
+                    if (reset) {
+                        try { Console.InputEncoding=old; }
+                        catch (IOException) { /* detached from the console while launching */ }
+                    }
+                }
+            }
+        }
 
         async Task Launch(string name,string config,CancellationToken token)
         {
@@ -156,8 +173,15 @@ namespace ZapretDesktop
                 WorkingDirectory=Path.GetDirectoryName(file),UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardInput=true,RedirectStandardError=true,RedirectStandardOutput=true
             }};
+            // Classify failures without copying addresses, credentials or core logs into the UI.
+            string reason=null;
             DataReceivedEventHandler status=(sender,e)=>{
-                if (e.Data!=null && (xray ? e.Data.Contains("Xray ") && e.Data.Contains(" started") : e.Data.Contains("sing-box started"))) ready.TrySetResult(true);
+                if (e.Data==null) return;
+                if (e.Data.Contains("bind:") || e.Data.Contains("address already in use"))
+                    reason="Локальный порт уже занят. Повтори подключение.";
+                else if (e.Data.Contains("decode config") || e.Data.Contains("failed to load config") || e.Data.Contains("initialize outbound"))
+                    reason="Ядро не приняло настройки сервера. Выбери другой сервер или обнови подписку.";
+                if ((xray ? e.Data.Contains("Xray ") && e.Data.Contains(" started") : e.Data.Contains("sing-box started"))) ready.TrySetResult(true);
             };
             child.OutputDataReceived+=status; child.ErrorDataReceived+=status;
             child.Exited+=(sender,e)=>ready.TrySetResult(false);
@@ -166,7 +190,7 @@ namespace ZapretDesktop
                 using (var locked=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)) {
                     await Task.Run(()=>Verify(locked,Expected),token);
                     token.ThrowIfCancellationRequested();
-                    child.Start();
+                    StartWithoutPreamble(child);
                 }
                 process=child;
                 Bind(child);
@@ -174,11 +198,12 @@ namespace ZapretDesktop
                 var input=child.StandardInput.BaseStream;
                 byte[] payload=Encoding.UTF8.GetBytes(config);
                 try { await input.WriteAsync(payload,0,payload.Length,token); }
-                finally { Array.Clear(payload,0,payload.Length); child.StandardInput.Close(); }
+                finally { Array.Clear(payload,0,payload.Length); input.Dispose(); }
                 var finished=await Task.WhenAny(ready.Task,Task.Delay(15000,token));
                 token.ThrowIfCancellationRequested();
                 if (finished!=ready.Task || !ready.Task.Result || !Running)
-                    throw new InvalidOperationException("Не удалось запустить туннель. Проверь параметры сервера и отключи другие VPN с TUN.");
+                    throw new InvalidOperationException(reason ?? (xray ? "Xray не запустился. Проверь параметры сервера." :
+                        "Не удалось запустить sing-box. Проверь параметры сервера и конфликты с другими VPN."));
                 ActiveName=name;
             } catch {
                 if (process==null) child.Dispose();
@@ -186,25 +211,43 @@ namespace ZapretDesktop
             }
         }
 
-        internal void Stop()
+        // Detach ownership on the calling thread. Waiting for the Windows
+        // processes and TUN shutdown must not block button animation or input.
+        Action TakeChildren(bool releaseGuard)
         {
-            try { StopChildren(); }
-            finally { if (firewall!=null) firewall.Dispose(); firewall=null; }
-        }
-        internal void StopChildren()
-        {
-            try {
-                if (process!=null && !process.HasExited) {
-                    try { process.Kill(); } catch (InvalidOperationException) { }
-                    process.WaitForExit(3000);
+            var oldProcess=process; var oldJob=job;
+            var worker=helper; var controller=selector;
+            var relays=applicationRelays; applicationRelays=new VpnCore[0];
+            var guard=releaseGuard ? firewall : null;
+            process=null; job=null; helper=null; selector=null;
+            ActiveName=null; ActiveNode=null; Session.Reset(); LastCheck=0;
+            if (releaseGuard) firewall=null;
+            return ()=>{
+                try {
+                    if (oldProcess!=null && !oldProcess.HasExited) {
+                        try { oldProcess.Kill(); } catch (InvalidOperationException) {}
+                        oldProcess.WaitForExit(3000);
+                    }
+                } finally {
+                    try {
+                        if (oldJob!=null) oldJob.Dispose();
+                        if (oldProcess!=null) oldProcess.Dispose();
+                        try { if (worker!=null) worker.Dispose(); }
+                        finally {
+                            foreach (var relay in relays) {
+                                try { relay.Dispose(); } catch (InvalidOperationException) {}
+                            }
+                        }
+                    } finally {
+                        if (controller!=null) controller.Dispose();
+                        if (guard!=null) guard.Dispose();
+                    }
                 }
-            } finally {
-                if (job!=null) job.Dispose();
-                if (process!=null) process.Dispose();
-                process=null; job=null; ActiveName=null;
-                if (helper!=null) helper.Dispose(); helper=null;
-            }
+            };
         }
+        internal Task StopAsync() { return Task.Run(TakeChildren(true)); }
+        internal void Stop() { TakeChildren(true)(); }
+        internal void StopChildren() { TakeChildren(false)(); }
         public void Dispose() { Stop(); }
     }
 }

@@ -3,6 +3,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
 
 namespace ZapretDesktop
 {
@@ -36,6 +38,86 @@ namespace ZapretDesktop
     public sealed partial class Shell
     {
         Button homeSelector;
+        TextBlock sessionDuration;
+        static string ElapsedCaption(TimeSpan value)
+        {
+            return ((int)value.TotalHours).ToString("00")+":"+value.Minutes.ToString("00")+":"+value.Seconds.ToString("00");
+        }
+        // The lifetime of the connection is independent of the current page.
+        // Count from activation (or discovery of our running service), not from
+        // the most recent navigation, tray restore or VPN endpoint change.
+        readonly System.Diagnostics.Stopwatch connectionSession=new System.Diagnostics.Stopwatch();
+        TimeSpan sessionLead;
+        System.Windows.Threading.DispatcherTimer sessionTick;
+        void UnbindSessionClock()
+        {
+            if (sessionTick!=null) sessionTick.Stop();
+            sessionDuration=null;
+        }
+        void BindSessionClock()
+        {
+            connect.ApplyTemplate();
+            var text=sessionDuration=(TextBlock)connect.Template.FindName("SessionClock",connect);
+            Typography.SetNumeralAlignment(text,FontNumeralAlignment.Tabular);
+            if (!preview) AttachSessionTimer(text);
+        }
+        void AttachSessionTimer(TextBlock text)
+        {
+            if (sessionTick==null) {
+                sessionTick=new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background,Window.Dispatcher);
+                sessionTick.Tick+=(s,e)=>UpdateSessionClock();
+            }
+            text.IsVisibleChanged+=(s,e)=>{ if (text==sessionDuration) UpdateSessionClock(); };
+        }
+        void UpdateSessionClock()
+        {
+            if (sessionTick==null) return;
+            sessionTick.Stop();
+            if (!connectionSession.IsRunning || sessionDuration==null || !sessionDuration.IsVisible || sessionDuration.Tag==null) return;
+            TimeSpan elapsed=sessionLead+connectionSession.Elapsed;
+            sessionDuration.Text=ElapsedCaption(elapsed);
+            sessionTick.Interval=TimeSpan.FromMilliseconds(1001-elapsed.Milliseconds);
+            sessionTick.Start();
+        }
+        void SetSessionVisible(bool show)
+        {
+            var text=sessionDuration;
+            if (text==null || (text.Tag!=null)==show) return;
+            text.Tag=show ? "Timing" : null;
+            var label=(StackPanel)connect.Template.FindName("PowerLabel",connect);
+            var position=label.RenderTransform as TranslateTransform;
+            if (position==null || position.IsFrozen) label.RenderTransform=position=new TranslateTransform();
+            double start=position.Y,opacity=text.Opacity;
+            position.Play(TranslateTransform.YProperty,null);
+            position.Y=show ? -13 : 0;
+            text.Play(UIElement.OpacityProperty,null);
+            text.Opacity=show ? 1 : 0;
+            if (show) {
+                text.Text=ElapsedCaption(sessionLead+connectionSession.Elapsed);
+                text.Visibility=Visibility.Visible;
+            }
+            UpdateSessionClock();
+            if (Motion && connect.IsVisible && connect.IsLoaded) {
+                position.Play(TranslateTransform.YProperty,Glide(start,position.Y,show ? 260 : 175,false));
+                var fade=Glide(opacity,text.Opacity,show ? 245 : 95,false);
+                if (!show) fade.Completed+=(s,e)=>{ if (text.Tag==null) text.Visibility=Visibility.Collapsed; };
+                text.Play(UIElement.OpacityProperty,fade);
+            } else if (!show) text.Visibility=Visibility.Collapsed;
+        }
+        void TrackSession(bool zapretUp,bool vpnUp)
+        {
+            bool online=zapretUp || vpnUp;
+            if (!connectionChanging && !SweepLocked) {
+                if (online && !connectionSession.IsRunning) {
+                    sessionLead=vpnUp ? vpn.Session.Elapsed : TimeSpan.Zero;
+                    connectionSession.Start();
+                } else if (!online) {
+                    connectionSession.Reset();
+                    sessionLead=TimeSpan.Zero;
+                }
+            }
+            SetSessionVisible(online && !connectionChanging && !SweepLocked && !(vpn.Locked && !vpnUp));
+        }
         bool combinedSession;
         string partialTitle,partialDetail;
         void ClearCombinedSession()
@@ -61,9 +143,12 @@ namespace ZapretDesktop
         void ShowConnectionState(bool zapretUp,bool vpnUp,bool external)
         {
             CheckCombinedSession(zapretUp,vpnUp);
+            TrackSession(zapretUp,vpnUp);
             if (liveState==null) return;
             liveState.Text=partialTitle ?? (vpnUp ? (zapretUp ? "Zapret и VPN включены" : "Включён только VPN") :
                 zapretUp ? "Zapret работает" : external ? "Zapret запущен другой программой" : "Готов к запуску");
+            if (connectionChanging) liveState.Text=disconnecting ? "Завершаем сеанс" :
+                WantVpn ? (WantZapret ? "Запуск Zapret и VPN" : "Запуск VPN") : "Запуск стратегии";
             if (vpn.Locked && !vpnUp) liveState.Text="Kill Switch · сеть заблокирована";
             liveState.Foreground=partialTitle!=null || vpn.Locked && !vpnUp ? Color("#FFCD87") : Muted;
             liveState.ToolTip=partialDetail;
@@ -139,7 +224,7 @@ namespace ZapretDesktop
                     if (enabled) {
                         NeedBundle();
                         if (!WantZapret && vpnProfiles.Current==null) throw new InvalidOperationException("Сначала выбери VPN-сервер или режим «Zapret» на главной.");
-                        if (!WantZapret && !vpnProfiles.AllTraffic && !HasVpnRoutes()) throw new InvalidOperationException("Сначала выбери сайты для VPN в «Маршрутах» или включи VPN для всего трафика.");
+                        if (!WantZapret && !vpnProfiles.AllTraffic && !HasVpnRoutes()) throw new InvalidOperationException("Сначала выбери сайты или приложения для VPN в «Маршрутах» или включи VPN для всего трафика.");
                         if (!WantVpn && selected==null) throw new InvalidOperationException("Сначала выбери стратегию.");
                         settings.ConnectionMode=ChosenMode;
                         if (WantZapret && selected!=null) settings.Strategy=selected.Name;

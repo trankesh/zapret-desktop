@@ -1,26 +1,24 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$frames = @()
-foreach ($size in @(16,32,48,64,128,256)) {
-    $bitmap = [Drawing.Bitmap]::new($size,$size)
-    $graphics = [Drawing.Graphics]::FromImage($bitmap)
-    $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $graphics.ScaleTransform($size / 64.0, $size / 64.0)
-    $tile = [Drawing.Drawing2D.GraphicsPath]::new()
-    $tile.AddArc(0,0,24,24,180,90); $tile.AddArc(40,0,24,24,270,90); $tile.AddArc(40,40,24,24,0,90); $tile.AddArc(0,40,24,24,90,90); $tile.CloseFigure()
-    $brush = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(17,17,21)); $graphics.FillPath($brush,$tile)
-    $ring = [Drawing.Pen]::new([Drawing.Color]::FromArgb(255,173,88),4)
-    $ring.StartCap = $ring.EndCap = [Drawing.Drawing2D.LineCap]::Round
-    $graphics.DrawArc($ring,10,10,44,44,-50,300)
-    $letter = [Drawing.Pen]::new([Drawing.Color]::FromArgb(243,243,247),4.2)
-    $letter.StartCap = $letter.EndCap = [Drawing.Drawing2D.LineCap]::Round; $letter.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
-    $points = [Drawing.PointF[]]@([Drawing.PointF]::new(23,23),[Drawing.PointF]::new(42,23),[Drawing.PointF]::new(23,41),[Drawing.PointF]::new(42,41))
-    $graphics.DrawLines($letter,$points)
-    $memory = [IO.MemoryStream]::new(); $bitmap.Save($memory,[Drawing.Imaging.ImageFormat]::Png)
-    $frames += @{ Size=$size; Bytes=$memory.ToArray() }
-    if ($size -eq 256) { $bitmap.Save((Join-Path $PSScriptRoot 'assets\app.png'),[Drawing.Imaging.ImageFormat]::Png) }
-    $memory.Dispose(); $letter.Dispose(); $ring.Dispose(); $brush.Dispose(); $tile.Dispose(); $graphics.Dispose(); $bitmap.Dispose()
-}
+# Package the original transparent artwork at each common Windows icon size.
+# Keep the PNG unchanged, including its provenance and transparent corners.
+$artwork=[Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'assets\app.png'))
+try {
+    if ($artwork.Width -ne $artwork.Height -or $artwork.Width -lt 256) { throw 'Expected a square PNG of at least 256 px' }
+    $frames = foreach ($size in @(16,20,24,28,32,36,40,48,56,64,72,80,96,128,192,256)) {
+        $bitmap=[Drawing.Bitmap]::new($size,$size,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $graphics=[Drawing.Graphics]::FromImage($bitmap)
+        $memory=[IO.MemoryStream]::new()
+        try {
+            $graphics.CompositingMode=[Drawing.Drawing2D.CompositingMode]::SourceCopy
+            $graphics.PixelOffsetMode=[Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            $graphics.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $graphics.DrawImage($artwork,[Drawing.Rectangle]::new(0,0,$size,$size),0,0,$artwork.Width,$artwork.Height,[Drawing.GraphicsUnit]::Pixel)
+            $bitmap.Save($memory,[Drawing.Imaging.ImageFormat]::Png)
+            @{ Size=$size; Bytes=$memory.ToArray() }
+        } finally { $memory.Dispose(); $graphics.Dispose(); $bitmap.Dispose() }
+    }
+} finally { $artwork.Dispose() }
 $file = [IO.File]::Create((Join-Path $PSScriptRoot 'assets\app.ico')); $writer = [IO.BinaryWriter]::new($file)
 try {
     $writer.Write([uint16]0); $writer.Write([uint16]1); $writer.Write([uint16]$frames.Count)

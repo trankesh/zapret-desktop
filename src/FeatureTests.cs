@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -8,7 +9,7 @@ using System.Web.Script.Serialization;
 
 namespace ZapretDesktop
 {
-    internal static class FeatureTests
+    internal static partial class FeatureTests
     {
         static void Check(bool condition, string name) { if (!condition) throw new Exception("FAILED: " + name); }
         static void Throws(Action action, string name) { bool caught = false; try { action(); } catch (InvalidDataException) { caught = true; } catch (IOException) { caught = true; } Check(caught, name); }
@@ -21,6 +22,7 @@ namespace ZapretDesktop
             InstallerTests.Run(directory);
             RouteTests(directory);
             VpnTests(directory);
+            SubscriptionTests(directory);
             var interlock=new SweepInterlock();
             Check(!interlock.Active && !interlock.Cancel(),"idle UI is unlocked"); interlock.Begin();
             Check(interlock.Active && interlock.Cancel() && interlock.Active && interlock.Cancelling && !interlock.Cancel(),"cancel is idempotent and UI stays locked until cleanup ends");
@@ -76,6 +78,7 @@ namespace ZapretDesktop
             var settings = new JavaScriptSerializer().Deserialize<Settings>("{}"); Check(settings.CloseToTray && settings.SetupVersion == 0, "tray defaults and setup migration");
             string bundle = EmbeddedBundle.Extract(Path.Combine(directory, "bundled")); Check(Bundle.Valid(bundle) && Bundle.Version(bundle) == EmbeddedBundle.Version, "embedded official bundle extraction"); Bundle.ValidateForSetup(bundle);
             var allStrategies = Bundle.Strategies(bundle);
+            ProcessRuleTests(bundle,allStrategies);
             var general = allStrategies.First(s => s.Name == "general");
             var game = GameFilter.Read(bundle);
             string originalArgs = Bundle.Arguments(general,bundle,game);
@@ -151,7 +154,9 @@ namespace ZapretDesktop
             Check(GestureMath.Commit(44,1000) && GestureMath.Commit(18,100) && !GestureMath.Commit(18,300) && !GestureMath.Commit(-50,100), "drag completion thresholds and reversed gesture");
             Check(GestureMath.Pull(30,80) == 0 && GestureMath.Pull(130,80) == 50, "sheet pull starts only after reaching list top");
             settings.TestSelectedOnly = true; settings.TestStrategies = new[] { allStrategies[1].Name };
+            settings.FavoriteStrategies=new[]{allStrategies[0].Name};
             var roundtrip = new JavaScriptSerializer().Deserialize<Settings>(new JavaScriptSerializer().Serialize(settings)); Check(roundtrip.TestSelectedOnly && roundtrip.TestStrategies.Single() == allStrategies[1].Name, "test scope settings persist");
+            Check(roundtrip.FavoriteStrategies.Single()==allStrategies[0].Name,"strategy favorites persist independently of test scope");
             foreach (var strategy in Bundle.Strategies(bundle)) Bundle.Arguments(strategy, bundle, new GameFilter());
             string userList = Path.Combine(bundle, "lists", "list-general-user.txt"); File.WriteAllText(userList, "custom.example\n");
             Check(EmbeddedBundle.Extract(Path.Combine(directory, "bundled")) == bundle && File.ReadAllText(userList) == "custom.example\n", "embedded bundle reuse preserves user edits");
@@ -169,7 +174,7 @@ namespace ZapretDesktop
                 Check(!File.Exists(Path.Combine(directory, "escaped.txt")), "ZIP cannot escape destination");
             }
             using (var icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)) Check(icon != null && icon.Width >= 16, "native executable icon");
-            return "PASS three login modes, partial failures and cancellation, startup XML, ACL and fake scheduler, hosts safeguards, bundle recovery, strategies, ZIP guards, tray defaults and icon";
+            return "PASS three login modes, partial failures and cancellation, startup XML, ACL and fake scheduler, hosts safeguards, bundle recovery, strategies, ZIP guards, tray defaults, VPN metadata, HWID, aliases, recovery and ping policies";
         }
         static void ResetTests(string directory)
         {
@@ -273,8 +278,75 @@ namespace ZapretDesktop
             Throws(()=>VpnImport.Parse("{\"type\":\"trojan\",\"password\":\"secret\",\"server\":\"demo.example\",\"server_port\":443,\"tls\":{\"certificate_path\":\"local\"}}","",null),"reject local certificate path");
         }
 
+        static void DefaultServiceTests(string directory)
+        {
+            string root=Path.Combine(directory,"default-services");
+            string folder=Path.Combine(root,"lists");
+            Directory.CreateDirectory(folder);
+            string path=Path.Combine(folder,"routes-services.tsv");
+            string auto=Path.Combine(folder,"routes-services-auto.txt");
+            string included=Path.Combine(folder,"list-general-services.txt");
+            string excluded=Path.Combine(folder,"list-exclude-services.txt");
+            var video=RouteCatalog.All.Single(p=>p.Name=="YouTube").Domains;
+            var chat=RouteCatalog.All.Single(p=>p.Name=="Discord").Domains;
+            var expected=new HashSet<string>(video.Concat(chat));
+            var rules=new DomainRoutes(root);
+            Check(!rules.Dirty && !rules.Personal.Any() && expected.SetEquals(rules.Services) &&
+                expected.Contains("youtube.com") && expected.Contains("googlevideo.com") && expected.Contains("discord.com") &&
+                expected.All(d=>rules.ServiceMode(d)==RouteMode.Zapret),"only YouTube and Discord default to Zapret");
+            rules.SetService(video,RouteMode.Vpn);
+            rules.SetService(video,RouteMode.Zapret);
+            Check(!rules.Dirty,"restoring the default during editing is not a change");
+            DomainRoutes.SyncServiceLists(root);
+            Check(!File.Exists(path) && !File.Exists(auto) && expected.SetEquals(File.ReadAllLines(included)) &&
+                !File.Exists(Path.Combine(folder,"list-general-user.txt")),"defaults never enter manual rule files");
+            DomainRoutes.SyncServiceLists(root);
+            Check(!File.Exists(included+".ui-backup"),"unchanged defaults are not rewritten");
+            var zapret=new RoutePlan(root,"",true,false,false);
+            var both=new RoutePlan(root,"",true,true,true);
+            var vpn=new RoutePlan(root,null,false,true,true);
+            Check(expected.All(d=>zapret.Resolve(rules,d)==RouteMode.Zapret && both.Resolve(rules,d)==RouteMode.Zapret &&
+                vpn.Resolve(rules,d)==RouteMode.Vpn) && both.Resolve(rules,"cdn.discordapp.com")==RouteMode.Zapret &&
+                both.Resolve(rules,"video.googlevideo.com")==RouteMode.Zapret && both.Resolve(rules,"google.com")==RouteMode.Vpn,
+                "default subdomains and VPN-only all-traffic fallback");
+            var tunnel=VpnProfiles.Json.Serialize(VpnConfiguration.Tunnel(rules,true,null,true));
+            var vpnOnly=VpnProfiles.Json.Serialize(VpnConfiguration.Tunnel(rules,true,null,false));
+            Check(expected.All(d=>tunnel.Contains("\""+d+"\"") && !vpnOnly.Contains("\""+d+"\"")),
+                "default services stay inside VPN-only tunnels and bypass VPN in combined mode");
+            File.WriteAllText(path,"discord.com\tVpn\r\nyoutube.com\tExclude\r\nclaude.ai\tZapret\r\n");
+            string legacy=File.ReadAllText(path);
+            DomainRoutes.SyncServiceLists(root);
+            rules=new DomainRoutes(root);
+            Check(File.ReadAllText(path)==legacy && rules.Mode("discord.com")==RouteMode.Vpn &&
+                rules.Mode("youtube.com")==RouteMode.Exclude && rules.Mode("claude.ai")==RouteMode.Zapret &&
+                rules.Mode("googlevideo.com")==RouteMode.Zapret && File.ReadAllLines(excluded).Contains("discord.com") &&
+                !File.ReadAllLines(included).Contains("youtube.com"),"preserve manual routes during upgrade");
+            rules.Set(new[]{"googlevideo.com"},RouteMode.Vpn); rules.Save();
+            rules=new DomainRoutes(root);
+            Check(rules.Mode("googlevideo.com")==RouteMode.Vpn && !File.ReadAllLines(included).Contains("googlevideo.com") &&
+                rules.Personal.SequenceEqual(new[]{"googlevideo.com"}),"personal rule overrides default");
+            rules.Set(new[]{"googlevideo.com"},RouteMode.Default); rules.Save();
+            rules=new DomainRoutes(root);
+            Check(both.Resolve(rules,"googlevideo.com")==RouteMode.Zapret && File.ReadAllLines(included).Contains("googlevideo.com"),
+                "removing a personal override restores the preset");
+            rules.SetService(video,RouteMode.Default); rules.Save();
+            DomainRoutes.SyncServiceLists(root);
+            rules=new DomainRoutes(root);
+            Check(video.All(d=>rules.ServiceMode(d)==RouteMode.Default && both.Resolve(rules,d)==RouteMode.Vpn) &&
+                !File.ReadAllLines(included).Intersect(video).Any() && !File.ReadAllText(path).Contains("Default") &&
+                !File.ReadAllText(path).Contains("discordapp.com"),"remember automatic selection without pinning implicit defaults");
+            rules.SetService(video,RouteMode.Zapret); rules.Save();
+            rules=new DomainRoutes(root);
+            Check(video.All(d=>rules.ServiceMode(d)==RouteMode.Zapret) && !File.ReadAllLines(auto).Any() &&
+                !rules.Personal.Any() && !rules.Dirty,"return to Zapret and leave personal files alone");
+            rules.SetService(chat,RouteMode.Vpn);
+            File.AppendAllText(auto,"discord.gg\r\n");
+            Throws(rules.Save,"external automatic rules must not be overwritten");
+        }
+
         static void RouteTests(string directory)
         {
+            DefaultServiceTests(directory);
             string root=Path.Combine(directory,"routes");
             string lists=Path.Combine(root,"lists"); Directory.CreateDirectory(lists);
             string include=Path.Combine(lists,"list-general-user.txt"), exclude=Path.Combine(lists,"list-exclude-user.txt");
@@ -297,6 +369,10 @@ namespace ZapretDesktop
                 DomainRoutes.Normalize("https://ПРИМЕР.РФ/page")=="xn--e1afmkfd.xn--p1ai" &&
                 DomainRoutes.Normalize("127.0.0.1")==null,"validate domains and preserve external edits");
             var catalog=RouteCatalog.All;
+            Check(catalog.All(p=>{
+                var icon=ServiceIcon.Find(p.Name);
+                return icon!=null && icon.Image.PixelWidth==72 && icon.Image.PixelHeight==72 && icon.Image.IsFrozen;
+            }),"offline icon for every service");
             Check(catalog.Length>=220 && catalog.Select(p=>p.Name).Distinct().Count()==catalog.Length,"unique service names");
             Check(catalog.Select(p=>p.Category).Distinct().Count()==9,"service categories");
             Check(catalog.All(p=>p.Domains.Length>0 && p.Domains.All(d=>DomainRoutes.Normalize(d)==d)),"preset validation");
@@ -336,7 +412,7 @@ namespace ZapretDesktop
             stale.SetService(one,RouteMode.Vpn);
             Throws(stale.Save,"protect concurrent service edits");
             restored=new DomainRoutes(root);
-            Check(!restored.Services.Any() && !File.ReadAllText(serviceInclude).Contains("claude.ai"),"reset service rules");
+            Check(!restored.Services.Intersect(claude.Domains).Any() && !File.ReadAllText(serviceInclude).Contains("claude.ai"),"reset service rules");
             var hosts=Path.Combine(lists,"list-general.txt");
             File.WriteAllText(hosts,"example.net\nchatgpt.com\n");
             string args="--hostlist="+Engine.Quote(hosts)+" --hostlist-exclude-domains=except.example.net --hostlist-domains=video.example";

@@ -8,9 +8,10 @@ notices; the full ZIP also supplies readable copies.
 | Component | Author / team | License / notices | Original project |
 | --- | --- | --- | --- |
 | Flowseal configuration bundle 2.0.0 | Flowseal, bol-van and contributors | MIT; `assets/bundle/LICENSE-Flowseal.txt` (`LICENSE-Flowseal.txt` in distribution) | https://github.com/Flowseal/zapret-discord-youtube |
-| Zapret 2 / winws2 | bol-van and contributors | MIT; original notices are retained in the Flowseal license | https://github.com/bol-van/zapret2 |
+| Zapret 2 / winws2 | bol-van and contributors | MIT, original notices in the Flowseal license and [zapret2-MIT.txt](licenses/zapret2-MIT.txt). Includes a separate unmodified winws2 v1.0.9 for process filtering. | https://github.com/bol-van/zapret2 |
 | sing-box 1.14.9 | nekohasekai and SagerNet contributors | GPL-3.0-or-later, `licenses/sing-box-LICENSE.txt` and `licenses/GPL-3.0.txt`. Unmodified Windows amd64 standalone executable. | https://github.com/SagerNet/sing-box/tree/v1.14.9 |
 | Xray-core 26.11.9 | Project X and contributors | MPL-2.0, `licenses/Xray-MPL-2.0.txt`. Unmodified Windows x64 standalone executable. | https://github.com/XTLS/Xray-core/tree/v26.11.9 |
+| ZXing.Net 0.16.11 | Michael Jahn and ZXing contributors | Apache-2.0, `licenses/Apache-2.0.txt`. NuGet net48 assembly. | https://github.com/micjahn/ZXing.Net |
 | YamlDotNet 16.3.0 | Antoine Aubry and contributors | MIT, `licenses/YamlDotNet-MIT.txt`. NuGet net47 assembly. | https://github.com/aaubry/YamlDotNet/tree/v16.3.0 |
 | Country flags | Flagpedia / FlagCDN | Public domain, PNG images from https://flagcdn.com/w80.zip | https://flagpedia.net/download/icons |
 | PT Root UI VF | Paratype Inc / Paratype Ltd | SIL Open Font License 1.1; Reserved Font Name PT Root UI; `assets/fonts/OFL.txt` (`OFL.txt` in distribution) | https://www.paratype.com/fonts/pt/pt-root-ui |
@@ -37,6 +38,17 @@ without modification; its SHA-256 and binary inventory are in
 **Feaqqu** co-designed the interface. The controls follow [Material Design 3](https://m3.material.io/) concepts.
 The WPF implementation and hand-drawn icons are part of this project's own source.
 
+## Service and application icons
+
+The [service icon manifest](licenses/SERVICE-ICONS.tsv) lists each original URL and SHA-256 digest. The offline PNGs have been normalized to a common canvas. Some icons have a contrasting background, and vector sources have been rasterized.
+
+- [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef) by homarr-labs and contributors, [Apache-2.0](licenses/Apache-2.0.txt).
+- [Lobe Icons](https://github.com/lobehub/lobe-icons) by LobeHub and contributors, [MIT](licenses/LobeHub-MIT.txt).
+- [Simple Icons](https://github.com/simple-icons/simple-icons/tree/16.42.0) by Simple Icons contributors, [CC0](licenses/Simple-Icons-CC0.txt). See the [project disclaimer](https://github.com/simple-icons/simple-icons/blob/16.42.0/DISCLAIMER.md).
+- Website favicons and the reCAPTCHA image belong to their respective owners. The manifest identifies their sources separately.
+
+All product names, logos and trademarks are used to identify the relevant service or application. Their respective owners retain their rights. Inclusion does not imply affiliation or endorsement. The Windows application picker also displays local icons read from installed applications and running processes. Those local files are never packaged or uploaded by the picker.
+
 ## Domain presets
 
 The original twelve service lists come from [NetZapret](https://github.com/RixyPow/netzapret/tree/65ebe2bca56b9aada6e0f0b88856e676dc319d29/config/lists).
@@ -50,7 +62,7 @@ and [domain-list-community-LICENSE.txt](licenses/domain-list-community-LICENSE.t
 Windows, .NET Framework and the system curl are prerequisites, not redistributed
 runtime components of this package. Microsoft and curl maintain their own terms.
 Cloudflare, Google, Quad9, AdGuard and OpenDNS identify optional external DNS
-services; no DNS-provider software or logo is bundled.
+services. No DNS-provider software is bundled.
 
 No affiliation with or endorsement by Flowseal, bol-van, Paratype,
 WinDivert, Cygwin or the DNS providers is claimed.

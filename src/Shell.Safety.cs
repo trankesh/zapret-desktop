@@ -50,7 +50,18 @@ namespace ZapretDesktop
             var item=element as FrameworkElement;
             if (item!=null) {
                 if (!item.IsVisible) return;
-                if (item is ScrollViewer || item is Button || item is CheckBox || item is ComboBox || item is TextBox || item is PasswordBox) {
+                // The two buttons within a picker row must meet. Check their
+                // joint separately and keep the normal spacing between rows.
+                var row=item as PickerSurface;
+                if (row!=null) {
+                    var parts=row.Children.OfType<Button>().ToArray();
+                    if (parts.Length==2) {
+                        double end=parts[0].TranslatePoint(new Point(parts[0].ActualWidth,0),row).X;
+                        double start=parts[1].TranslatePoint(new Point(),row).X;
+                        if (Math.Abs(end-start)>.5) throw new InvalidOperationException("Проверь границу у звезды в списке");
+                    }
+                }
+                if (row!=null || item is ScrollViewer || item is Button || item is CheckBox || item is ComboBox || item is TextBox || item is PasswordBox) {
                     var box=new Rect(item.TranslatePoint(new Point(),root),item.RenderSize);
                     box.Intersect(clip);
                     if (box.IsEmpty) return;
@@ -64,23 +75,24 @@ namespace ZapretDesktop
         bool SweepLocked { get { return sweepLock.Active; } }
         void LockSweep()
         {
+            CancelVpnBackground();
             sweepLock.Begin();
             var root=(Grid)Window.Content;
             foreach (UIElement child in root.Children) { lockedElements[child]=child.IsEnabled; child.IsEnabled=false; }
-            sweepOverlayCancel=new Button { Content="Отменить подбор",Style=(Style)Window.FindResource("Primary"),HorizontalAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(0,18,0,0),IsDefault=true };
-            sweepOverlayCancel.Click += (s,e)=>CancelSweep();
-            var body=BuildSweepBoard(); body.Children.Add(sweepOverlayCancel);
-            var panel=Card(body); panel.Padding=new Thickness(22); panel.Margin=new Thickness(20); panel.VerticalAlignment=VerticalAlignment.Center;
-            sweepOverlay=new Border { Background=new SolidColorBrush(System.Windows.Media.Color.FromArgb(238,17,21,20)),Child=panel };
-            Grid.SetRowSpan(sweepOverlay,root.RowDefinitions.Count); Panel.SetZIndex(sweepOverlay,1000); root.Children.Add(sweepOverlay); sweepOverlayCancel.Focus();
+            sweepOverlayCancel=new Button { Content="Отменить подбор",Style=(Style)Window.FindResource("Tonal"),
+                MinHeight=46,HorizontalAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(0,14,0,0),IsDefault=true };
+            sweepOverlayCancel.Click+=(s,e)=>CancelSweep();
+            sweepOverlay=new Border { Background=Tone("CanvasBrush"),Child=BuildSweepBoard() };
+            Grid.SetRowSpan(sweepOverlay,root.RowDefinitions.Count); Panel.SetZIndex(sweepOverlay,1000); root.Children.Add(sweepOverlay); sweepOverlayCancel.Focus(); TabFade(sweepOverlay);
         }
         void UnlockSweep()
         {
             if (sweepOverlay!=null) ((Grid)Window.Content).Children.Remove(sweepOverlay);
             foreach (var pair in lockedElements) pair.Key.IsEnabled=pair.Value;
             lockedElements.Clear(); sweepOverlay=null; sweepOverlayCancel=null; sweepOverlayProgress=null; sweepMeter=null;
-            sweepSites.Clear(); sweepRound=null; sweepName=null; sweepSiteCount=null; sweepSiteList=null; sweepSiteScroll=null;
+            sweepSites.Clear(); sweepRound=null; sweepName=null; sweepSiteCount=null; sweepPercent=null; sweepSummary=null; sweepSiteList=null; sweepSiteScroll=null;
             sweepLock.End();
+            EnterPage(true);
         }
         void CancelSweep()
         {
@@ -88,6 +100,8 @@ namespace ZapretDesktop
             if (sweepOverlayCancel!=null) { sweepOverlayCancel.IsEnabled=false; sweepOverlayCancel.Content="Завершаем проверку…"; }
             if (sweepOverlayProgress!=null) sweepOverlayProgress.Text="Сохраняем результаты и возвращаем прежнее подключение. Подожди немного.";
             if (sweepMeter!=null) sweepMeter.IsIndeterminate=true;
+            if (sweepPercent!=null) sweepPercent.Text="";
+            if (sweepSummary!=null) sweepSummary.Text="Останавливаем оставшиеся запросы…";
             if (operation!=null) operation.Cancel();
         }
         void SweepKey(object sender,KeyEventArgs e)
@@ -100,7 +114,12 @@ namespace ZapretDesktop
         void CheckBundleLocation()
         {
             if (preview || preparingBundle) return;
-            string previous=bundleProblem; bundleProblem=Bundle.RuntimeProblem(Root);
+            ApplyBundleProblem(Bundle.RuntimeProblem(Root));
+        }
+        void ApplyBundleProblem(string problem)
+        {
+            if (preview || preparingBundle) return;
+            string previous=bundleProblem; bundleProblem=problem;
             if (bundleProblem==null) { notifiedBundleRoot=null; if (previous!=null && setupVisible && setupStep==1 && !busy) { Reload(); RenderSetup(); } return; }
             if (busy) { if (operation!=null) { if (SweepLocked) CancelSweep(); else operation.Cancel(); } return; }
             if (Window.OwnedWindows.Cast<Window>().Any(w=>w.IsVisible)) return;
@@ -116,10 +135,17 @@ namespace ZapretDesktop
                 var sample=Bundle.Targets(Root).Take(8).ToList();
                 sweepTotal=25; sweepStep=8;
                 int pass=PrepareSweepPass("general (ALT8)",sample,false);
-                sweepOverlayProgress.Text="Проверяем доступность";
-                foreach (var target in sample.Take(4)) ObserveSweepTarget(pass,target,null);
-                var first=sample[0];
-                ObserveSweepTarget(pass,first,new StandardRow { Name=first.Name, Ping="32 ms", Checks=new List<ProtocolCheck>() });
+                sweepOverlayProgress.Text="Проверяем сайты с этой стратегией.";
+                foreach (var target in sample.Take(6)) ObserveSweepTarget(pass,target,null);
+                for (int i=0;i<3;i++) {
+                    var item=sample[i];
+                    ObserveSweepTarget(pass,item,new StandardRow { Name=item.Name, Ping="32 ms", Checks=new List<ProtocolCheck> {
+                        new ProtocolCheck { Status="OK" },new ProtocolCheck { Status=i==1 ? "ERROR" : "OK" }
+                    }});
+                }
+                ObserveSweepTarget(pass-1,sample[3],new StandardRow());
+                ObserveSweepTarget(pass,sample[0],new StandardRow());
+                if (sweepDone!=3 || sweepActive!=3 || sweepAnswered!=3) throw new InvalidOperationException("Счётчик адресов ошибся.");
                 Navigate("Settings");
                 if (currentPage!="Tests" || Find<Button>("NavSettings").IsEnabled || !sweepOverlayCancel.IsEnabled) throw new InvalidOperationException("Блокировка интерфейса не сработала.");
             } else { CancelSweep(); CancelSweep(); if (!SweepLocked || !sweepLock.Cancelling || sweepOverlayCancel.IsEnabled || Find<Button>("NavSettings").IsEnabled) throw new InvalidOperationException("Отмена слишком рано разблокировала интерфейс."); UnlockSweep(); sweepTotal=0; RenderResults(); if (!Find<Button>("NavSettings").IsEnabled) throw new InvalidOperationException("Интерфейс не разблокирован."); }

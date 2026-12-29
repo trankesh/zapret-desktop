@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace ZapretDesktop
@@ -11,6 +13,7 @@ namespace ZapretDesktop
         const string Library="fwpuclnt.dll";
         IntPtr engine;
         readonly Guid group=Guid.NewGuid();
+        readonly Dictionary<string,ulong[]> permits=new Dictionary<string,ulong[]>(StringComparer.OrdinalIgnoreCase);
         static readonly Guid[] Layers={
             new Guid("c38d57d1-05a7-4c33-904f-7fbceee60e82"),new Guid("4a72393b-319f-44bc-84c3-ba54dc3bb6b4")
         };
@@ -38,6 +41,7 @@ namespace ZapretDesktop
         [DllImport(Library)] static extern uint FwpmTransactionCommit0(IntPtr engine);
         [DllImport(Library)] static extern uint FwpmTransactionAbort0(IntPtr engine);
         [DllImport(Library)] static extern uint FwpmFilterAdd0(IntPtr engine,ref Filter filter,IntPtr sd,out ulong id);
+        [DllImport(Library)] static extern uint FwpmFilterDeleteById0(IntPtr engine,ulong id);
         [DllImport(Library,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern uint FwpmGetAppIdFromFileName0(string path,out IntPtr id);
         [DllImport(Library)] static extern void FwpmFreeMemory0(ref IntPtr ptr);
         [DllImport("iphlpapi.dll",CharSet=CharSet.Unicode,ExactSpelling=true)] static extern uint ConvertInterfaceAliasToLuid(string name,out ulong luid);
@@ -52,15 +56,14 @@ namespace ZapretDesktop
                 Marshal.OffsetOf(typeof(Filter),"Action").ToInt32()!=128 || Marshal.SizeOf(typeof(Session))!=72)
                 throw new InvalidDataException("Для Kill Switch нужна Windows x64.");
         }
-        internal static VpnFirewall Enable(string path)
+        internal static VpnFirewall Enable(string[] paths)
         {
             VerifyLayout();
             ulong luid; Check(ConvertInterfaceAliasToLuid("ZapretVPN",out luid));
             var guard=new VpnFirewall();
-            IntPtr name=Marshal.StringToHGlobalUni("Zapret Desktop VPN"), app=IntPtr.Zero, link=Marshal.AllocHGlobal(8);
+            IntPtr name=Marshal.StringToHGlobalUni("Zapret Desktop VPN"), link=Marshal.AllocHGlobal(8);
             try {
                 Marshal.WriteInt64(link,unchecked((long)luid));
-                Check(FwpmGetAppIdFromFileName0(path,out app));
                 var session=new Session { Flags=1,Name=name,Timeout=3000 }; // FWPM_SESSION_FLAG_DYNAMIC
                 Check(FwpmEngineOpen0(IntPtr.Zero,10,IntPtr.Zero,ref session,out guard.engine));
                 Check(FwpmTransactionBegin0(guard.engine,0));
@@ -70,19 +73,48 @@ namespace ZapretDesktop
                     foreach (var layer in Layers) {
                         guard.Add(layer,name,Interface,4,link,3);
                         guard.Add(layer,name,Flags,3,new IntPtr(1),2); // loopback
-                        guard.Add(layer,name,App,12,app,1);
                         guard.Add(layer,name,Guid.Empty,0,IntPtr.Zero,0);
                     }
+                    foreach (string path in paths) guard.permits.Add(path,guard.AddEngine(path,name));
                     Check(FwpmTransactionCommit0(guard.engine));
                 } catch { FwpmTransactionAbort0(guard.engine); throw; }
                 return guard;
             } catch { guard.Dispose(); throw; }
             finally {
-                if (app!=IntPtr.Zero) FwpmFreeMemory0(ref app);
                 Marshal.FreeHGlobal(link); Marshal.FreeHGlobal(name);
             }
         }
-        void Add(Guid layer,IntPtr name,Guid key,uint type,IntPtr data,int priority)
+        ulong[] AddEngine(string path,IntPtr name)
+        {
+            IntPtr app=IntPtr.Zero;
+            try {
+                Check(FwpmGetAppIdFromFileName0(path,out app));
+                return Layers.Select(layer=>Add(layer,name,App,12,app,1)).ToArray();
+            } finally { if (app!=IntPtr.Zero) FwpmFreeMemory0(ref app); }
+        }
+        // Only the verified VPN engines, never user-selected applications. Both
+        // engine families may be needed briefly while a new slot is checked.
+        internal void SetEngines(IEnumerable<string> paths)
+        {
+            var next=new HashSet<string>(paths,StringComparer.OrdinalIgnoreCase);
+            if (next.SetEquals(permits.Keys)) return;
+            var added=new Dictionary<string,ulong[]>(StringComparer.OrdinalIgnoreCase);
+            string[] remove=permits.Keys.Where(p=>!next.Contains(p)).ToArray();
+            IntPtr name=Marshal.StringToHGlobalUni("Zapret Desktop VPN");
+            try {
+                Check(FwpmTransactionBegin0(engine,0));
+                try {
+                    foreach (var path in next)
+                        if (!permits.ContainsKey(path)) added.Add(path,AddEngine(path,name));
+                    foreach (var path in remove)
+                        foreach (ulong id in permits[path]) Check(FwpmFilterDeleteById0(engine,id));
+                    Check(FwpmTransactionCommit0(engine));
+                } catch { FwpmTransactionAbort0(engine); throw; }
+                foreach (var path in remove) permits.Remove(path);
+                foreach (var entry in added) permits.Add(entry.Key,entry.Value);
+            } finally { Marshal.FreeHGlobal(name); }
+        }
+        ulong Add(Guid layer,IntPtr name,Guid key,uint type,IntPtr data,int priority)
         {
             var cond=new Condition { Key=key,Match=key==Flags ? 6u : 0u,Value=new Value { Type=type,Data=data } };
             var filter=new Filter { Name=name,Layer=layer,Group=group,Action=priority==0 ? 0x1001u : 0x1002u,
@@ -91,7 +123,7 @@ namespace ZapretDesktop
                 filter.Count=1; filter.Conditions=Marshal.AllocHGlobal(Marshal.SizeOf(cond));
                 Marshal.StructureToPtr(cond,filter.Conditions,false);
             }
-            try { ulong id; Check(FwpmFilterAdd0(engine,ref filter,IntPtr.Zero,out id)); }
+            try { ulong id; Check(FwpmFilterAdd0(engine,ref filter,IntPtr.Zero,out id)); return id; }
             finally { if (filter.Conditions!=IntPtr.Zero) Marshal.FreeHGlobal(filter.Conditions); }
         }
         public void Dispose()

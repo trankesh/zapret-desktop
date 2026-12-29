@@ -165,8 +165,21 @@ namespace ZapretDesktop
                 try { Bundle.ValidateForSetup(root); add(bundle,"Стратегии и пакеты","Структура набора проверена.",true); }
                 catch (Exception) { add(bundle,"Стратегии и пакеты","Проверь целостность набора в мастере настройки.",false); }
                 if (Bundle.IsV2(root)) add(bundle,"YouTube WS",Flowseal2.YoutubeMode(root),null);
-                var routes=new DomainRoutes(root);
-                add("VPN","Маршруты VPN","Доменов с явным правилом VPN: "+routes.Configured.Count(d=>routes.Mode(d)==RouteMode.Vpn)+".",null);
+                inspect(bundle,"Правила маршрутов",()=>{
+                    try {
+                        var routes=new DomainRoutes(root);
+                        int apps=routes.Apps.Names.Count(n=>routes.Apps.Mode(n)==RouteMode.Vpn);
+                        int domains=routes.Configured.Count(d=>routes.Mode(d)==RouteMode.Vpn);
+                        add("VPN","Маршруты VPN","Приложений через VPN: "+apps+". Доменов: "+domains+".",null);
+                        if (routes.Apps.Count>0) {
+                            routes.Apps.RequireLists();
+                            string hint=ProcessEngine.Compatibility(root);
+                            add(bundle,"Правила приложений",hint ?? ("Всего правил: "+routes.Apps.Count+". Ядро поддерживает фильтрацию по процессам."),hint==null);
+                        }
+                    } catch (InvalidDataException ex) { add(bundle,"Правила маршрутов",ex.Message,false); }
+                    catch (InvalidOperationException ex) { add(bundle,"Правила маршрутов",ex.Message,false); }
+                    catch (IOException) { add(bundle,"Правила маршрутов","Не удалось прочитать списки. Проверь доступ к папке набора.",false); }
+                });
             } else add(bundle,"Набор Flowseal","Выбери папку в мастере настройки.",false);
             try { VpnCore.VerifyBundle(); add("VPN","Встроенные ядра","Контрольные суммы sing-box и Xray совпадают.",true); }
             catch (Exception) { add("VPN","Встроенные ядра","Встроенные файлы повреждены. Замени EXE.",false); }

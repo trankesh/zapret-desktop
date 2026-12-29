@@ -16,12 +16,30 @@ Each category heading is followed by tab-separated names, aliases and domain lis
 A leading `*` marks a popular service and `@name` includes the bundled `name.txt` list.
 The GUI reads the catalog offline and applies only the rules the user selects.
 
+### Service icons
+
+[The icon manifest](SERVICE-ICONS.tsv) lists the original collection, URL and SHA-256 before rasterization or resizing for each of the 220 services and three preview applications. The resources are read from `assets/routes/services.zip` (SHA-256 `5C341EB855EC5B40EAE74721EC95E34976434D4731BB169F3C4131C231906C04`). No external icon service is contacted at runtime.
+
+- 122 PNGs from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef), Apache-2.0.
+- 28 PNGs from [@lobehub/icons-static-png 2.13.0](https://www.npmjs.com/package/@lobehub/icons-static-png/v/2.13.0), MIT.
+- 48 SVGs from [Simple Icons 16.42.0](https://github.com/simple-icons/simple-icons/tree/16.42.0), CC0.
+- 24 site favicons and one reCAPTCHA graphic. See [component notices](../THIRD-PARTY-NOTICES.md#service-and-application-icons) for credits and brand ownership.
+
+### Zapret 2 process filters
+
+The original Flowseal ZIP remains unchanged. A second resource, `assets/bundle/winws2-1.0.9-x64.zip` (SHA-256 `2772D6F04B4B6EBEA648F18AEDDED0497353EA2B73E55802D716E6A2DBA3CC1F`), contains only the unmodified x64 executable from [bol-van's Zapret 2 v1.0.9 release](https://github.com/bol-van/zapret2/releases/tag/v1.0.9). See the [source](https://github.com/bol-van/zapret2/tree/v1.0.9) and [MIT license](zapret2-MIT.txt).
+
+- Upstream ZIP SHA-256 is `E0C9BCC6044E285717BAB15A2D32F9CB2EA1C266F51BCEA03277D6509E47789F`.
+- SHA-256 of `binaries/windows-x86_64/winws2.exe` is `9F03A077DDF22CC5704176BD5C2BCBF54246F83BF3F04D001301F91E2408ED2D`.
+- The program checks the original engine hash before selecting this compatibility copy. It checks the copy before use and stores it as `bin/winws2-gui-1.0.9.exe`. The Flowseal executable is retained. The x64 WinDivert and Cygwin dependencies match the Flowseal bundle.
+
 ### Embedded VPN engines
 
 The GUI extracts the unmodified upstream executables for Windows amd64. The source bundle includes the corresponding tagged GitHub source archives.
 
 * [sing-box 1.14.9](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9), GPL-3.0-or-later. SHA-256 of sing-box.exe is `3B05BED4DCBFCAF2CEA3DE786486D8BCC0354582B104A31DB67C3A7C27FF9B2C`. [Source](https://codeload.github.com/SagerNet/sing-box/tar.gz/refs/tags/v1.14.9).
 * [Xray-core 26.11.9](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9), MPL-2.0. SHA-256 of xray.exe is `1CA7A2CF61BA2C5D20B21A80D405B57933939751081CB289F07BD8DDF7CC3185`. [Source](https://codeload.github.com/XTLS/Xray-core/tar.gz/refs/tags/v26.11.9).
+* [ZXing.Net 0.16.11](https://www.nuget.org/packages/ZXing.Net/0.16.11) net48 assembly, Apache-2.0. SHA-256 of the signed NuGet archive is `7D39234D668E558B3D374D18116ED57021D7C0DF482801F1E1DB4F1DB9314EC3`. The unmodified `lib/net48/zxing.dll` is embedded in the EXE for offline QR decoding.
 * [YamlDotNet 16.3.0](https://www.nuget.org/packages/YamlDotNet/16.3.0) net47 assembly, MIT. [Country flags](https://flagpedia.net/download/icons) are from the public-domain 80px PNG collection.
 
 | Component | Source archive | SHA-256 |

@@ -32,6 +32,16 @@ namespace ZapretDesktop
     {
         static readonly Lazy<RoutePreset[]> cached=new Lazy<RoutePreset[]>(Load);
         internal static RoutePreset[] All { get { return cached.Value; } }
+        // Use the entire service preset, including YouTube media hosts. A
+        // "popular" catalog entry by itself does not change anyone's routes.
+        static readonly Lazy<HashSet<string>> zapretDefaults=new Lazy<HashSet<string>>(()=>
+            new HashSet<string>(All.Where(p=>p.Name=="YouTube" || p.Name=="Discord")
+                .SelectMany(p=>p.Domains),StringComparer.OrdinalIgnoreCase));
+        internal static IEnumerable<string> ZapretDefaults { get { return zapretDefaults.Value; } }
+        internal static RouteMode DefaultMode(string domain,bool zapret)
+        {
+            return zapret && zapretDefaults.Value.Contains(domain) ? RouteMode.Zapret : RouteMode.Default;
+        }
 
         static string Read(string path)
         {

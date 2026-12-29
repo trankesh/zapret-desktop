@@ -16,7 +16,7 @@ namespace ZapretDesktop
         [DllImport("shell32.dll", SetLastError = true)] static extern IntPtr CommandLineToArgvW([MarshalAs(UnmanagedType.LPWStr)] string cmd, out int argc);
         [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
         static void Assert(bool value, string message) { if (!value) throw new Exception("FAILED: " + message); }
-        static string[] Split(string text)
+        internal static string[] Split(string text)
         {
             int count; IntPtr p = CommandLineToArgvW("program.exe " + text, out count);
             if (p == IntPtr.Zero) throw new Exception("CommandLineToArgvW failed");
@@ -103,6 +103,15 @@ namespace ZapretDesktop
             var rows = new List<StandardRow> { new StandardRow { Name = "DiscordMain", Ping = "42 ms", Checks = new List<ProtocolCheck> {
                 new ProtocolCheck { Protocol = "HTTP", Status = "OK" }, new ProtocolCheck { Protocol = "TLS1.2", Status = "SSL" }, new ProtocolCheck { Protocol = "TLS1.3", Status = "UNSUP" }
             } }, new StandardRow { Name = "DNS", Ping = "Timeout", Checks = new List<ProtocolCheck>() } };
+            int quality;
+            Assert(Shell.TestOutcome(rows[0],out quality)=="Частично" && quality==1,"mixed test result");
+            Assert(Shell.TestOutcome(rows[1],out quality)=="Нет ответа" && quality==0,"ping timeout");
+            Assert(Shell.TestOutcome(new StandardRow { Ping="14 ms" },out quality)=="14 мс" && quality==2,"ping only");
+            foreach (var status in new[]{"UNSUP","SSL","ERROR","OK"}) {
+                var one=new StandardRow { Checks=new List<ProtocolCheck> { new ProtocolCheck { Status=status } } };
+                string expected=status=="UNSUP" ? "Пропуск" : status=="SSL" ? "DNS / TLS" : status=="OK" ? "Есть ответ" : "Нет ответа";
+                Assert(Shell.TestOutcome(one,out quality)==expected && quality==(status=="UNSUP" ? -1 : status=="OK" ? 2 : 0),"test status "+status);
+            }
             var a = StandardTest.Summarize("A", rows);
             Assert(a.Passed == 1 && a.Errors == 1 && a.Unsupported == 1 && a.Total == 3 && a.PingOK == 1 && a.PingFail == 1, "original analytics counts");
             string text = StandardReport.Full(new List<TestResult> { a });

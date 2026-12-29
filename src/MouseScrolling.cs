@@ -11,6 +11,34 @@ namespace ZapretDesktop
 {
     internal static class MouseScrolling
     {
+        internal static UIElement Body(ScrollViewer viewer)
+        {
+            var viewport=viewer.Content as ScrollViewport;
+            return viewport==null ? viewer.Content as UIElement : viewport.Body;
+        }
+        internal static double Offset(ScrollViewer viewer)
+        {
+            var viewport=viewer.Content as ScrollViewport;
+            return viewport==null ? viewer.VerticalOffset : viewport.VerticalOffset;
+        }
+        internal static ScrollViewer CreateViewer(UIElement content)
+        {
+            var viewport=new ScrollViewport(content);
+            var viewer=new ScrollViewer {Content=viewport,CanContentScroll=true,
+                HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden};
+            viewer.PreviewMouseDown+=(s,e)=>viewport.Stop();
+            viewer.PreviewKeyDown+=(s,e)=>viewport.Stop();
+            viewer.PreviewMouseWheel+=(s,e)=>{
+                if (e.Handled || Keyboard.Modifiers!=ModifierKeys.None || viewer.ScrollableHeight<=0 ||
+                    SystemParameters.WheelScrollLines==0 || e.Delta==0) return;
+                for (var node=e.OriginalSource as DependencyObject;node!=null && node!=viewer;node=Parent(node))
+                    if (node is TextBoxBase || node is PasswordBox || node is ComboBox || node is ScrollViewer || node is ListBox) return;
+                viewport.Wheel(e.Delta);
+                e.Handled=true;
+            };
+            return viewer;
+        }
+
         sealed class State
         {
             public State() { }
@@ -57,7 +85,7 @@ namespace ZapretDesktop
             var state = States.GetOrCreateValue(viewer);
             if (viewer.ScrollableHeight <= 0 && state.Pulling == null) return;
             if (item != null && Keyboard.Modifiers != ModifierKeys.None) return;
-            state.Pressed = true; state.Dragging = false; state.Origin = Position(e, viewer); state.Offset = viewer.VerticalOffset; state.Pull = 0; state.ClickItem = item; state.Clock.Restart();
+            state.Pressed = true; state.Dragging = false; state.Origin = Position(e, viewer); state.Offset = Offset(viewer); state.Pull = 0; state.ClickItem = item; state.Clock.Restart();
             if (!button) viewer.CaptureMouse();
             if (item != null) e.Handled = true;
         }
@@ -70,7 +98,10 @@ namespace ZapretDesktop
                 if (Math.Abs(dy) < 6 || Math.Abs(dy) < Math.Abs(point.X - state.Origin.X)) return;
                 state.Dragging = true; viewer.CaptureMouse();
             }
-            viewer.ScrollToVerticalOffset(Math.Max(0, state.Offset - dy));
+            var viewport=viewer.Content as ScrollViewport;
+            double offset=Math.Max(0,state.Offset-dy);
+            if (viewport==null) viewer.ScrollToVerticalOffset(offset);
+            else viewport.SetVerticalOffset(offset);
             state.Pull = state.Pulling == null ? 0 : GestureMath.Pull(dy, state.Offset);
             if (state.Pulling != null) state.Pulling(state.Pull);
             e.Handled = true;

@@ -23,6 +23,12 @@ $licenseResources = @($licenseResources | ForEach-Object { '/resource:' + (Join-
 $nativeDnsResource='/resource:'+(Join-Path $root 'src\InterfaceDns.cs')+',InterfaceDns.cs'
 $catalog=Join-Path $root 'assets\routes\catalog.tsv'
 $routeResources=@('/resource:' + $catalog + ',Routes.catalog.tsv')
+$serviceIcons=Join-Path $root 'assets\routes\services.zip'
+if ((Get-FileHash -LiteralPath $serviceIcons).Hash -ne '5C341EB855EC5B40EAE74721EC95E34976434D4731BB169F3C4131C231906C04') { throw 'Unexpected service icons' }
+$routeResources+='/resource:'+$serviceIcons+',Routes.services.zip'
+$appCore=Join-Path $root 'assets\bundle\winws2-1.0.9-x64.zip'
+if ((Get-FileHash -LiteralPath $appCore).Hash -ne '2772D6F04B4B6EBEA648F18AEDDED0497353EA2B73E55802D716E6A2DBA3CC1F') { throw 'Unexpected app routing core' }
+$routeResources+='/resource:'+$appCore+',Routes.winws2.zip'
 $lists=[regex]::Matches([IO.File]::ReadAllText($catalog),'(?<!\S)@([a-z0-9-]+)(?=\s|$)') | ForEach-Object { $_.Groups[1].Value + '.txt' } | Sort-Object -Unique
 foreach ($name in $lists) {
     $routeResources += '/resource:' + (Join-Path $root ('assets\routes\' + $name)) + ',Routes.' + $name
@@ -30,6 +36,7 @@ foreach ($name in $lists) {
 $vpnFiles=[ordered]@{
     'cores.zip'='EFA57C6B92089358A802F52B36CEC62A86A36BEE2D867C49315903CB32B599A6'
     'flags.zip'='04A64630B33105DCEBF0B1E25669346E49B8D5EC84F91FA6F60F3D9192F3D03D'
+    'zxing.dll'='52F00A43F9574A411009899A6236F3EFB5B597FBAE0F3163DFEC9CBB0C1F4D38'
     'YamlDotNet.dll'='9172F0758ED76963E0EDE3B5CA9A1FB5B82F64C7E7A92CB3A6DE39EFA933A668'
 }
 foreach ($name in $vpnFiles.Keys) {

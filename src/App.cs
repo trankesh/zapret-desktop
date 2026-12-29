@@ -64,12 +64,14 @@ namespace ZapretDesktop
                 if (!isPreview && ApplicationPaths.MigrationError!=null) shell.Window.Loaded += (s,e) => MessageBox.Show(shell.Window,ApplicationPaths.MigrationError,"Перенос профиля",MessageBoxButton.OK,MessageBoxImage.Warning);
                 if (startupNotice != null) shell.RecordStartupNotice(startupNotice);
                 instance.Listen(() => { if (!app.Dispatcher.HasShutdownStarted) app.Dispatcher.BeginInvoke(new Action(shell.ShowFromTray)); });
-                if (args.Contains("--startup")) shell.ApplyStartup();
+                if (!isPreview && args.Contains("--startup")) shell.ApplyStartup();
                 if (args.Contains("--preview"))
                 {
                     if (args.Contains("--preview-report")) shell.LoadReportPreview();
                     shell.Window.ShowInTaskbar = false;
-                    shell.Window.Left = -20000;
+                    shell.Window.ShowActivated = false;
+                    shell.Window.WindowStartupLocation=WindowStartupLocation.Manual;
+                    shell.Window.Left = -20000; shell.Window.Top=0;
                     shell.Window.Show();
                     shell.Window.Dispatcher.Invoke(DispatcherPriority.Loaded, new Action(delegate { }));
                     string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "artifacts"); Directory.CreateDirectory(dir);
@@ -80,6 +82,9 @@ namespace ZapretDesktop
                     }
                     CapturePreview(shell,dir,"Settings","Settings-Reset",Double.PositiveInfinity);
                     CapturePreview(shell,dir,"Settings","Settings-Color",385);
+                    shell.PreviewAppRoutes(); CaptureCurrent(shell,dir,"Routes-Apps",true);
+                    shell.PreviewSurface("Routes-AddApp"); shell.PreviewSurface("Routes-Running"); shell.PreviewSurface("Routes-AppRule");
+                    CapturePreview(shell,dir,"Routes","Routes-150pct",Double.NaN,1.5);
                     shell.PreviewExpandedRoutes(); CaptureCurrent(shell,dir,"Routes-Expanded",true);
                     shell.PreviewRegistryRoutes(); CaptureCurrent(shell,dir,"Routes-Registries",true);
                     shell.PreviewPersonalRoutes(); CaptureCurrent(shell,dir,"Routes-Personal",true);
@@ -87,8 +92,17 @@ namespace ZapretDesktop
                     shell.PreviewVpn(false); CaptureCurrent(shell,dir,"Settings-VPN",true);
                     CapturePreview(shell,dir,"Settings","Settings-VPN-Options",Double.PositiveInfinity);
                     shell.PreviewVpn(true); CaptureCurrent(shell,dir,"VPN-Picker",true);
+                    shell.PreviewServerHover(); CaptureCurrent(shell,dir,"VPN-Hover",true);
+                    shell.PreviewLatency(); CaptureCurrent(shell,dir,"VPN-Measure",true);
+                    shell.PreviewSwitch(); CaptureCurrent(shell,dir,"VPN-Switch",true);
+                    shell.PreviewVpn(false); CaptureCurrent(shell,dir,"VPN-Subscription",true);
+                    shell.PreviewSurface("VPN-Details"); shell.PreviewSurface("VPN-Import"); shell.PreviewSurface("VPN-Replace");
+                    shell.PreviewVpnAutomation(); CaptureCurrent(shell,dir,"VPN-Automation",true); shell.PreviewVpnInteractions();
+                    shell.PreviewProbeMethod(); CaptureCurrent(shell,dir,"VPN-Ping",true);
+                    shell.PreviewVpnTabReset();
                     shell.Navigate("Home"); shell.Window.UpdateLayout();
                     shell.PreviewMode("Vpn"); CaptureCurrent(shell,dir,"Mode-VPN",true);
+                    shell.PreviewVpnSession(); CaptureCurrent(shell,dir,"VPN-Connected",true);
                     shell.PreviewMode("Zapret"); CaptureCurrent(shell,dir,"Mode-Zapret",true);
                     shell.PreviewMode("Both"); CaptureCurrent(shell,dir,"Mode-Both",true);
                     shell.PreviewSelectorHover(); CaptureCurrent(shell,dir,"Home-Selector-Hover",true);
@@ -97,10 +111,14 @@ namespace ZapretDesktop
                     shell.PreviewAdvanced(true);
                     foreach (string page in new[] { "Strategies", "Tests", "Lists", "Settings", "Log" }) CapturePreview(shell, dir, page, "Advanced-" + page);
                     CapturePreview(shell,dir,"Strategies","Advanced-Strategies-bottom",Double.PositiveInfinity);
+                    shell.PreviewStrategyDraft(true); CaptureCurrent(shell,dir,"Strategy-Changes",true); shell.PreviewStrategyDraft(false);
+                    shell.PreviewSurface("Strategy-Picker"); shell.PreviewSurface("Strategy-Packet"); shell.PreviewSurface("Strategy-Details");
+                    shell.PreviewSurface("Strategy-YouTube");
                     CapturePreview(shell, dir, "Settings", "Advanced-Settings-filters", Double.NegativeInfinity);
                     CapturePreview(shell, dir, "Settings", "Advanced-Settings-bottom", Double.PositiveInfinity);
                     shell.PreviewAdvanced(false);
                     foreach (string page in new[] { "Home", "Tests" }) CapturePreview(shell, dir, page, page + "-150pct", Double.NaN, 1.5);
+                    shell.PreviewStrategyStars();
                     CapturePreview(shell, dir, "Home", "StrategyPicker", Double.NaN, 1, true);
                     CapturePreview(shell, dir, "Home", "Home-Active", Double.NaN, 1, false, true);
                     string originalAccent = shell.PreviewAccent("#6EA8FF");
@@ -118,6 +136,9 @@ namespace ZapretDesktop
                     shell.PreviewSetupSafety(); CaptureCurrent(shell,dir,"Setup-MissingBundle");
                     shell.PreviewSkipSetup();
                     shell.PreviewSweepLock(true); CaptureCurrent(shell,dir,"Tests-Locked",true); shell.PreviewSweepLock(false);
+                    shell.PreviewCurrentNetwork(); CaptureCurrent(shell,dir,"Tests-Network",true);
+                    shell.PreviewTestResults(false); CaptureCurrent(shell,dir,"Tests-Results",true);
+                    shell.PreviewTestResults(true); CaptureCurrent(shell,dir,"Tests-Details",true); shell.ResetTestPreview();
                     shell.PreviewResetFlow(); CaptureCurrent(shell,dir,"Setup-AfterReset");
                     shell.Window.Close(); return 0;
                 }
@@ -148,6 +169,7 @@ namespace ZapretDesktop
             if (!Double.IsNaN(scrollOffset)) {
                 var scroll = ((ContentControl)shell.Window.FindName("Page")).Content as ScrollViewer;
                 if (page=="Settings") scroll=shell.SettingsScroll;
+                if (page=="Strategies") scroll=shell.StrategyScroll;
                 if (Double.IsNegativeInfinity(scrollOffset)) shell.PreviewFilters();
                 else if (scroll != null) { if (Double.IsPositiveInfinity(scrollOffset)) scroll.ScrollToBottom(); else scroll.ScrollToVerticalOffset(scrollOffset); shell.Window.UpdateLayout(); }
             }
@@ -246,16 +268,19 @@ namespace ZapretDesktop
             Window.Closing += (s, e) => {
                 if (SweepLocked && !sessionEnding) { e.Cancel=true; return; }
                 if (!preview && !forceExit && settings.CloseToTray && tray != null) { e.Cancel = true; HideToTray(); return; }
-                if (sessionEnding) { vpn.Dispose(); engine.Dispose(); timer.Stop(); Save(); return; }
+                if (sessionEnding) { CancelVpnBackground(); vpn.Dispose(); engine.Dispose(); timer.Stop(); Save(); return; }
                 if (busy) { MessageBox.Show("Сначала отмените проверку или дождитесь завершения операции.", "Zapret"); e.Cancel = true; return; }
                 if (leaveEditor != null && !leaveEditor()) { e.Cancel = true; return; }
                 vpn.Dispose(); engine.Dispose(); timer.Stop(); Save();
             };
-            Window.Closed += (s, e) => { windowClosed = true; DisposeTray(); };
+            Window.Closed += (s, e) => { windowClosed = true; UnbindSessionClock(); CancelVpnBackground(); DisposeTray(); };
+            if (!preview) Window.Loaded+=(s,e)=>BeginVpnPreparation();
             Reload();
             if (!preview && (settings.SetupVersion < 1 || !Ready)) StartSetup(); else Navigate("Home");
             if (!preview) InitializeTray();
-            timer.Interval = TimeSpan.FromSeconds(2); timer.Tick += (s, e) => { CheckBundleLocation(); RefreshStatus(); }; if (!preview) timer.Start();
+            timer.Interval=TimeSpan.FromSeconds(2);
+            timer.Tick+=async (s,e)=>{ var pending=PollStatus(); TickSubscriptionUpdates(); TickVpnHealth(); await pending; };
+            if (!preview) timer.Start();
         }
         void Save()
         {
@@ -267,13 +292,19 @@ namespace ZapretDesktop
         public void RecordStartupNotice(string message) { startupHint=message; AddLog(message); }
         public void PreviewAdvanced(bool value) { if (!preview) throw new InvalidOperationException(); settings.AdvancedMode = value; settingsTab=value ? SettingsTab.Zapret : SettingsTab.App; vpnProfiles=new VpnProfiles(); }
         internal ScrollViewer SettingsScroll { get { return settingsScroll; } }
-        public void PreviewFilters() { if (!preview) throw new InvalidOperationException(); var scroll = settingsScroll; if (filtersCard != null && scroll != null) { scroll.ScrollToVerticalOffset(scroll.VerticalOffset + filtersCard.TranslatePoint(new Point(0, 0), scroll).Y); Window.UpdateLayout(); } }
+        public void PreviewFilters() { if (!preview) throw new InvalidOperationException(); var scroll = settingsScroll; if (filtersCard != null && scroll != null) { scroll.ScrollToVerticalOffset(MouseScrolling.Offset(scroll) + filtersCard.TranslatePoint(new Point(0, 0), scroll).Y); Window.UpdateLayout(); } }
         public string PreviewAccent(string value) { if (!preview) throw new InvalidOperationException(); string previous = settings.AccentColor; ApplyAccent(value); return previous; }
-        public void PreviewActiveButton() { if (!preview) throw new InvalidOperationException(); connect.Tag = "Active"; connectWave.IsIndeterminate=false; connectWave.Visibility=Visibility.Visible; connect.Content = "Отключить"; liveState.Text = "Стратегия запущена"; }
+        public void PreviewActiveButton()
+        {
+            if (!preview) throw new InvalidOperationException();
+            PaintPower(false,true,"Отключить");
+            ShowConnectionState(WantZapret,WantVpn,false);
+            sessionDuration.Text="00:42:18";
+        }
         public void PreviewConnecting()
         {
             if (!preview) throw new InvalidOperationException();
-            connect.Content="Подключаем…"; connectWave.IsIndeterminate=true; connectWave.Visibility=Visibility.Visible;
+            PaintPower(true,false,"Подключаем…");
             liveState.Text="Запуск стратегии";
         }
         public void LoadReportPreview()
@@ -322,7 +353,10 @@ namespace ZapretDesktop
         }
         void Choose(Strategy strategy)
         {
-            selected = strategy; settings.Strategy = selected == null ? null : selected.Name; Save();
+            string prior=settings.Strategy;
+            settings.Strategy=strategy==null ? null : strategy.Name;
+            try { Save(); } catch { settings.Strategy=prior; throw; }
+            selected=strategy;
         }
         public void Navigate(string page)
         {
@@ -330,22 +364,25 @@ namespace ZapretDesktop
             if (setupVisible) { RenderSetup(); return; }
             Find<Border>("BottomNavigation").Visibility = Visibility.Visible;
             ((RowDefinition)Window.FindName("NavigationRow")).Height = new GridLength(72);
-            if (!settings.AdvancedMode && (page == "Strategies" || page == "Lists" || page == "Log")) page = "Settings";
+            if (!settings.AdvancedMode && (page == "Lists" || page == "Log")) page = "Settings";
             if (leaveEditor != null && !leaveEditor()) return;
             leaveEditor = null;
+            string previousPage=currentPage;
             currentPage = page; actions.Clear(); logItems = null; liveState = null; liveHint = null; serviceState = null; connect = null; cancelTest = null; testProgress = null; testResults = null;
             gameToggle = null; gameCaption = null; filtersCard = null; installedVersionText = null;
-            vpnHome=null; vpnState=null; vpnAction=null; vpnMode=null; vpnTabButton=null; vpnPicker=false; settingsScroll=null;
-            modeButtons=null; killToggle=null; CancelLatency();
-            connectWave=null; testMeter=null; currentTestButton=null;
+            vpnHome=null; vpnState=null; vpnScope=null; vpnAction=null; vpnMode=null; vpnTabButton=null; vpnPicker=false; settingsScroll=null;
+            UnbindSessionClock();
+            modeButtons=null; killToggle=null; settingsSegments=null; ResetPickerView();
+            connectWave=null; powerHalo=null; testMeter=null; currentTestButton=null; testExport=null; testWelcome=null; testActivity=null; testActions=null; testCurrentHeading=null; answersScroll=null;
+            StrategyScroll=null; previewStrategyChange=null; previewStrategyBrowse=null;
             homeRoot = null; homeSelector=null; strategyOverlay = null; strategySheet = null; pickerTitle = null; sheetClosing = false;
             bool home = page == "Home";
-            ((RowDefinition)Window.FindName("HeaderRow")).Height = new GridLength(58);
+            ((RowDefinition)Window.FindName("HeaderRow")).Height = new GridLength(home ? 58 : 0);
             ((RowDefinition)Window.FindName("FooterRow")).Height = new GridLength(0);
-            Find<Grid>("HeaderBar").Visibility = Visibility.Visible;
-            Find<StackPanel>("PageHeader").Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+            Find<Grid>("HeaderBar").Visibility = home ? Visibility.Visible : Visibility.Collapsed;
+            Find<StackPanel>("PageHeader").Visibility = home || page=="Strategies" ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("StatusLine").Visibility = Visibility.Collapsed;
-            Find<Grid>("PageLayout").Margin = home ? new Thickness(0) : new Thickness(20, 6, 20, 12);
+            Find<Grid>("PageLayout").Margin = home ? new Thickness(0) : new Thickness(20, 19, 20, 12);
             var titles = new Dictionary<string, string> { { "Home", "Подключение" }, { "Strategies", "Стратегии" }, { "Tests", "Проверка" }, { "Routes", "Маршруты" }, { "Lists", "Файлы списков" }, { "Settings", "Настройки" }, { "Log", "Журнал" } };
             var subtitles = new Dictionary<string, string> { { "Home", "Выбери стратегию и подключись." }, { "Strategies", "Найди вариант, который работает у твоего провайдера." }, { "Tests", "Проверка сети и подбор стратегии." }, { "Routes", "Правила для сервисов и отдельных доменов." }, { "Lists", "Пользовательские файлы Flowseal." }, { "Settings", "Подключение и дополнительные настройки." }, { "Log", "Сообщения о работе приложения и ошибках." } };
             Find<TextBlock>("PageTitle").Text = titles[page]; Find<TextBlock>("PageSubtitle").Text = subtitles[page];
@@ -356,10 +393,11 @@ namespace ZapretDesktop
                 bool active = p == page || p == "Settings" && (page == "Strategies" || page == "Lists" || page == "Log");
                 Find<Button>("Nav" + p).Tag = active ? "Selected" : null;
             }
-            MoveNavSelection(SystemParameters.ClientAreaAnimation);
+            MoveNavSelection(Motion);
             UIElement content = page == "Home" ? Home() : page == "Strategies" ? StrategiesPage() : page == "Tests" ? TestsPage() : page == "Routes" ? RoutesPage() : page == "Lists" ? ListsPage() : page == "Settings" ? SettingsPage() : LogPage();
             Find<ContentControl>("Page").Content = content;
-            if (!preview && SystemParameters.ClientAreaAnimation) content.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0.55,1,TimeSpan.FromMilliseconds(150)));
+            if (page!=previousPage)
+                EnterPage(page=="Settings" && (previousPage=="Strategies" || previousPage=="Lists" || previousPage=="Log"));
             if (busy) foreach (var b in actions) b.IsEnabled = false;
             RefreshStatus();
         }
@@ -370,15 +408,8 @@ namespace ZapretDesktop
             if (column<=inset.Left+inset.Right) return;
             int position=currentPage=="Home" ? 0 : currentPage=="Tests" ? 1 : currentPage=="Routes" ? 2 : 3;
             var selection=Find<Border>("NavSelection");
-            var translate=(TranslateTransform)selection.RenderTransform;
-            double old=translate.X, destination=column*position;
             selection.Width=column-inset.Left-inset.Right;
-            translate.BeginAnimation(TranslateTransform.XProperty,null);
-            translate.X=destination;
-            if (animate && Math.Abs(old-destination)>0.5)
-                translate.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(old,destination,TimeSpan.FromMilliseconds(280)) {
-                    EasingFunction=new CubicEase { EasingMode=EasingMode.EaseOut }, FillBehavior=FillBehavior.Stop
-                });
+            MarkTab(selection,column*position,animate);
         }
         TextBlock Text(string value, double size, Brush color)
         {
@@ -410,6 +441,7 @@ namespace ZapretDesktop
         {
             var b = new Button { Content = new TextBlock { Text=label,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap }, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight=42, Margin = new Thickness(0, 0, 0, 8) };
             if (primary) b.Style = (Style)Window.FindResource("Primary");
+            if (!preview) HookPress(b);
             b.Click += (s, e) => { if (SweepLocked) return; try { click(); } catch (Exception ex) { AddLog("ОШИБКА: " + ex.Message); MessageBox.Show(Window, ex.Message, "Zapret"); } };
             if (action) actions.Add(b);
             return b;
@@ -429,7 +461,7 @@ namespace ZapretDesktop
             }
             return grid;
         }
-        UIElement Scroll(UIElement content) { return new ScrollViewer { Content = content }; }
+        UIElement Scroll(UIElement content) { return MouseScrolling.CreateViewer(content); }
         void Gap(StackPanel p, double height = 20) { p.Children.Add(new Border { Height = height }); }
         ComboBox StrategyCombo()
         {
@@ -441,23 +473,37 @@ namespace ZapretDesktop
         Task ToggleConnection(CancellationToken token) { return ChangeConnection(token,false); }
         async Task ChangeConnection(CancellationToken token,bool atLogin)
         {
-            connectionChanging=true; RefreshStatus();
+            disconnecting=!atLogin && (vpn.Engaged || engine.Running || connect!=null && Object.Equals(connect.Tag,"Active"));
+            connectionChanging=true;
             try {
+                if (connect!=null && connect.IsVisible) {
+                    PaintPower(true,disconnecting,disconnecting ? "Отключаем…" : "Подключаем…");
+                    if (modeButtons!=null) modeButtons.IsEnabled=false;
+                    ShowConnectionState(engine.Running,vpn.Running,false);
+                    // Present the first frame before the service and bundle checks.
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                }
+                token.ThrowIfCancellationRequested();
                 string svc=Engine.ServiceState();
                 bool ownRunning=svc=="Running" && Engine.ServiceMatches(Root);
                 if (!atLogin && (vpn.Engaged || engine.Running || WantZapret && ownRunning)) {
-                    ClearCombinedSession();
-                    if (engine.Running) engine.Stop();
+                    CancelVpnBackground(); ClearCombinedSession();
+                    if (engine.Running) await engine.StopAsync();
                     else if (WantZapret && ownRunning) await Engine.ServiceAction(Root,"stop",token);
-                    vpn.Stop(); return;
+                    await vpn.StopAsync(); return;
                 }
                 if (!WantZapret && (svc=="Running" || Engine.AnyWinws()))
                     throw new InvalidOperationException("Сначала отключи работающий Zapret, чтобы запустить только VPN.");
                 if (!WantVpn) {
-                    var routes=new DomainRoutes(Root);
-                    if (routes.Configured.Any(d=>routes.Mode(d)==RouteMode.Vpn)) {
-                        if (atLogin) StartupMessage("Выбран только Zapret. Сайты с правилом VPN могут открываться напрямую.");
-                        else if (MessageBox.Show(Window,"Для части доменов задан VPN, но выбран режим «Zapret». Без VPN эти сайты могут открываться напрямую. Запустить только Zapret?",
+                    string routeRoot=Root;
+                    bool vpnRoutes=await Task.Run(()=>{
+                        var routes=new DomainRoutes(routeRoot);
+                        return routes.HasVpn;
+                    },token);
+                    token.ThrowIfCancellationRequested();
+                    if (vpnRoutes) {
+                        if (atLogin) StartupMessage("Выбран только Zapret. Сайты и приложения с правилом VPN могут подключаться напрямую.");
+                        else if (MessageBox.Show(Window,"Выбран режим «Zapret». Сайты и приложения с правилом VPN могут подключаться напрямую. Запустить только Zapret?",
                             "VPN выключен",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
                     }
                 }
@@ -471,12 +517,13 @@ namespace ZapretDesktop
                     if (svc!="NotInstalled" && !Engine.ServiceMatches(Root))
                         throw new InvalidOperationException("Служба Zapret принадлежит другой сборке.");
                     if (Engine.AnyWinws()) throw new InvalidOperationException("Zapret уже запущен другой программой.");
-                    if (!atLogin && svc!="NotInstalled") await Engine.ServiceAction(Root,"start",token);
-                    else await engine.Start(strategy,Root,token,atLogin);
+                    bool guiOnly=atLogin || svc=="Stopped" && Engine.ServiceHasAppSettings(Root);
+                    if (!guiOnly && svc!="NotInstalled") await Engine.ServiceAction(Root,"start",token);
+                    else await engine.Start(strategy,Root,token,guiOnly,WantVpn && vpn.HasProcessRoutes);
                 },()=>vpn.Stop(),token);
                 combinedSession=mode=="Both";
                 if (WantZapret && (engine.Running || ownRunning || svc=="Stopped") && File.Exists(Path.Combine(Root,"utils","check_updates.enabled"))) CheckBundleUpdateOnLaunch(Root);
-            } finally { connectionChanging=false; RefreshStatus(); }
+            } finally { connectionChanging=false; disconnecting=false; RefreshStatus(); }
         }
         UIElement Home()
         {
@@ -485,55 +532,74 @@ namespace ZapretDesktop
             content.RowDefinitions.Add(new RowDefinition()); content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var center = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20, 4, 20, 4) };
             content.Children.Add(center);
-            connect = Button("Подключить", () => { var ignored = Guard(ToggleConnection, true); });
+            connect = Button("Подключить", () => {
+                if (busy) return;
+                if (ChosenMode=="Vpn" && !vpn.Engaged && !engine.Running && vpnProfiles.Current==null) {
+                    if (vpnError!=null) ShowSettings(SettingsTab.Vpn);
+                    else if (vpnProfiles.Sources.Count==0) AddSubscription(); else { OpenStrategySheet(); OpenVpnPicker(); }
+                    return;
+                }
+                if (ChosenMode=="Vpn" && !OfferVpnScope()) return;
+                var ignored=Guard(ToggleConnection,true);
+            });
             connect.Width = 182; connect.Height = 182; connect.Margin = new Thickness(0);
-            connect.FontSize = 21; connect.FontWeight = FontWeights.SemiBold; connect.HorizontalAlignment = HorizontalAlignment.Center;
+            connect.FontSize = 20; connect.FontWeight = FontWeights.SemiBold; connect.HorizontalAlignment = HorizontalAlignment.Center;
             connect.Template = (ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>
-              <Border x:Name='Hero' CornerRadius='91' Background='{DynamicResource ContainerBrush}' BorderThickness='2' BorderBrush='#758480'>
+              <Border x:Name='Hero' CornerRadius='91' Background='{TemplateBinding Background}' BorderThickness='2' BorderBrush='{TemplateBinding BorderBrush}'>
                <Grid>
                 <Border x:Name='State' CornerRadius='89' Background='{TemplateBinding Foreground}' Opacity='0'/>
-                <StackPanel HorizontalAlignment='Center' VerticalAlignment='Center'>
-                 <Viewbox Width='34' Height='34' Margin='0,0,0,11'>
+                <StackPanel x:Name='PowerLabel' HorizontalAlignment='Center' VerticalAlignment='Center'>
+                 <Viewbox Width='43' Height='43' Margin='0,0,0,11'>
                   <Canvas Width='24' Height='24'>
-                   <Path Data='M12 2 V12 M6 6 A8 8 0 1 0 18 6' Stroke='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' StrokeThickness='2' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>
+                   <Path Data='M12 2 V12 M6 6 A8 8 0 1 0 18 6' Stroke='{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}' StrokeThickness='2.2' StrokeStartLineCap='Round' StrokeEndLineCap='Round'/>
                   </Canvas>
                  </Viewbox>
-                 <ContentPresenter HorizontalAlignment='Center'/>
+                 <Grid Height='30' VerticalAlignment='Center' ClipToBounds='True'>
+                  <TextBlock x:Name='PriorAction' HorizontalAlignment='Center' VerticalAlignment='Center' Opacity='0' TextWrapping='NoWrap'/>
+                  <ContentPresenter x:Name='ActionText' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                 </Grid>
                 </StackPanel>
+                <TextBlock x:Name='SessionClock' Visibility='Collapsed' Opacity='0' IsHitTestVisible='False'
+                   FontSize='16' FontWeight='Medium' HorizontalAlignment='Center' VerticalAlignment='Center'
+                   Margin='0,88,0,0' TextWrapping='NoWrap' Foreground='{TemplateBinding Foreground}'/>
                </Grid>
               </Border>
               <ControlTemplate.Triggers>
-               <Trigger Property='Tag' Value='Active'><Setter TargetName='Hero' Property='Background' Value='{DynamicResource TonalBrush}'/><Setter TargetName='Hero' Property='BorderBrush' Value='Transparent'/></Trigger>
                <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='State' Property='Opacity' Value='0.08'/></Trigger>
                <Trigger Property='IsPressed' Value='True'><Setter TargetName='State' Property='Opacity' Value='0.16'/></Trigger>
                <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Hero' Property='BorderBrush' Value='{DynamicResource AccentBrush}'/></Trigger>
-               <Trigger Property='IsEnabled' Value='False'><Setter TargetName='Hero' Property='Opacity' Value='0.5'/></Trigger>
+               <Trigger Property='IsEnabled' Value='False'><Setter TargetName='Hero' Property='Opacity' Value='0.64'/></Trigger>
+               <Trigger Property='Tag' Value='Loading'><Setter TargetName='Hero' Property='Opacity' Value='1'/></Trigger>
               </ControlTemplate.Triggers>
              </ControlTemplate>");
             var hero=new Grid { Width=212, Height=212, HorizontalAlignment=HorizontalAlignment.Center };
             connect.VerticalAlignment=VerticalAlignment.Center;
+            var ring=powerHalo=new Border {Width=202,Height=202,CornerRadius=new CornerRadius(101),IsHitTestVisible=false,
+                Background=Tone("TonalBrush"),Opacity=.24};
+            hero.Children.Add(ring);
             hero.Children.Add(connect);
+            BindSessionClock();
             connectWave=new WaveIndicator { Circular=true, Width=192, Height=192, Visibility=Visibility.Collapsed };
             hero.Children.Add(connectWave);
             center.Children.Add(hero);
-            Gap(center,14);
-            liveState = Text("",15,Muted); liveState.TextAlignment=TextAlignment.Center; center.Children.Add(liveState);
+            Gap(center,8);
+            liveState = Text("",16,Muted); liveState.TextAlignment=TextAlignment.Center; center.Children.Add(liveState);
             var gameRow = new Grid { Margin = new Thickness(24, 4, 24, 12) };
             gameRow.ColumnDefinitions.Add(new ColumnDefinition()); gameRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
             gameCaption = Text("Game Filter", 15, Muted); gameCaption.VerticalAlignment = VerticalAlignment.Center; gameRow.Children.Add(gameCaption);
-            gameToggle = new CheckBox { IsChecked = Ready && GameFilter.Read(Root).Mode != "disabled", Margin = new Thickness(0) };
+            gameToggle = new CheckBox { Margin = new Thickness(0) };
             gameToggle.Click += async (s, e) => {
                 bool enabled = gameToggle.IsChecked == true;
                 await Guard(t => SetGameFilter(enabled, t), Engine.ServiceState() != "NotInstalled"); RefreshStatus();
             };
             Grid.SetColumn(gameToggle, 1); gameRow.Children.Add(gameToggle); Grid.SetRow(gameRow, 1); content.Children.Add(gameRow);
-            var routing=Text(vpnProfiles.AllTraffic ? "VPN · весь трафик с исключениями" : "VPN · только выбранные домены",14,Muted);
+            var routing=vpnScope=Text(vpnProfiles.AllTraffic ? "VPN · весь трафик с исключениями" : "VPN · выбранные сайты и приложения",14,Muted);
             routing.HorizontalAlignment=HorizontalAlignment.Center; routing.VerticalAlignment=VerticalAlignment.Center;
             routing.Margin=new Thickness(0,0,0,8);
             Grid.SetRow(routing,1); content.Children.Add(routing);
             var bottom = new StackPanel();
             var handle = new Border { Width = 30, Height = 3, CornerRadius = new CornerRadius(2), Background = Color("#56645C"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 15) }; bottom.Children.Add(handle);
-            pickerTitle = Text(selected == null ? "Выбрать стратегию" : selected.Name, 19, null); pickerTitle.TextAlignment = TextAlignment.Center; pickerTitle.FontWeight = FontWeights.Medium;
+            pickerTitle = Text(selected == null ? "Выбрать стратегию" : selected.Name, 21, null); pickerTitle.TextAlignment = TextAlignment.Center; pickerTitle.FontWeight = FontWeights.SemiBold;
             pickerTitle.TextWrapping=TextWrapping.NoWrap; pickerTitle.TextTrimming=TextTrimming.CharacterEllipsis;
             vpnHome=Text("",15,Muted); vpnHome.TextAlignment=TextAlignment.Center;
             vpnHome.TextWrapping=TextWrapping.NoWrap; vpnHome.TextTrimming=TextTrimming.CharacterEllipsis;
@@ -542,18 +608,18 @@ namespace ZapretDesktop
             var selector = Button("", OpenStrategySheet, false, false);
             System.Windows.Automation.AutomationProperties.SetName(selector,"Выбрать стратегию или сервер VPN");
             homeSelector=selector; selector.Content = selectorContent; selector.HorizontalAlignment = HorizontalAlignment.Stretch; selector.HorizontalContentAlignment = HorizontalAlignment.Stretch; selector.Background = Brushes.Transparent; selector.Padding = new Thickness(0, 7, 0, 7); selector.Margin = new Thickness(0); bottom.Children.Add(selector); Gap(bottom, 14);
-            var auto = Button("", () => { if (WantZapret) Navigate("Tests"); else ShowSettings(SettingsTab.Vpn); }, true, false);
+            var auto = Button("", () => { if (WantZapret) Navigate("Tests"); else if (vpnProfiles.Sources.Count==0 && vpnError==null) AddSubscription(); else ShowSettings(SettingsTab.Vpn); }, true, false);
             auto.Margin=new Thickness(0); bottom.Children.Add(auto);
             Action updateMode=()=>{
                 gameRow.Visibility=WantZapret ? Visibility.Visible : Visibility.Hidden;
                 routing.Visibility=WantZapret ? Visibility.Hidden : Visibility.Visible;
-                auto.Content=WantZapret ? "Автоподбор стратегии" : "Настройки VPN";
+                auto.Content=WantZapret ? "Автоподбор стратегии" : vpnProfiles.Sources.Count==0 && vpnError==null ? "Добавить VPN" : "Настройки VPN";
                 RefreshVpn();
             };
             center.Children.Insert(0,ConnectionModes(updateMode));
             center.Children.Insert(1,new Border { Height=12 });
             updateMode();
-            var panel = new Border { Background = Color("#1C2220"), BorderBrush = Color("#343F39"), BorderThickness = new Thickness(1, 1, 1, 0), CornerRadius = new CornerRadius(12, 12, 0, 0), Padding = new Thickness(22, 12, 22, 18), Child = bottom };
+            var panel = new Border { Background = Tone("ContainerBrush"), CornerRadius = new CornerRadius(24, 24, 0, 0), Padding = new Thickness(20, 12, 20, 14), Child = bottom };
             AttachSheetGesture(panel, true, auto);
             Grid.SetRow(panel, 2); content.Children.Add(panel);
             return content;
@@ -561,6 +627,7 @@ namespace ZapretDesktop
         public void OpenStrategySheet()
         {
             if (homeRoot == null || strategyOverlay != null) return;
+            if (homeRoot.ActualHeight<1) Window.UpdateLayout();
             vpnPicker=false;
             var overlay = new Grid { ClipToBounds = true };
             var scrim = new Border { Background = Brushes.Black, Opacity = 0 }; scrim.MouseLeftButtonDown += (s, e) => CloseStrategySheet(); overlay.Children.Add(scrim);
@@ -569,65 +636,70 @@ namespace ZapretDesktop
             // A transparent background makes padding and gaps hit-testable too.
             // StackPanel margins alone leave those areas outside the gesture route.
             var headerSurface = new Border { Background=Brushes.Transparent,Padding=new Thickness(20,12,20,0),Child=header,Cursor=Cursors.Hand };
-            var handle = new Border { Width = 30, Height = 3, CornerRadius = new CornerRadius(2), Background = Color("#56645C"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 20), Cursor = Cursors.Hand }; header.Children.Add(handle);
-            var title = Text(selected == null ? "Выбор стратегии" : selected.Name, 24, null); title.TextAlignment = TextAlignment.Center; title.FontWeight = FontWeights.SemiBold; header.Children.Add(title);
-            var subtitle = Text(selected == null ? "" : selected.Methods, 14, Muted); subtitle.TextAlignment = TextAlignment.Center; subtitle.Margin = new Thickness(0, 10, 0, 24); header.Children.Add(subtitle);
+            var handle = new Border { Width = 30, Height = 3, CornerRadius = new CornerRadius(2), Background = Color("#56645C"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12), Cursor = Cursors.Hand }; header.Children.Add(handle);
+            var title = Text(selected == null ? "Выбор стратегии" : selected.Name, 21, null); title.TextAlignment = TextAlignment.Center; title.FontWeight = FontWeights.SemiBold; header.Children.Add(title);
+            // Keep the tabs and search box fixed while the lists change. Each
+            // strategy already shows its methods in the row below its name.
+            title.Margin=new Thickness(0,0,0,12); title.ToolTip=selected==null ? null : selected.Methods;
             var search = new TextBox { ToolTip = "Поиск стратегии", Tag = "Поиск стратегии" };
             var searchBox = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             var zapretButton=Button("Стратегия Zapret",()=>{},true,false);
             vpnTabButton=Button("Сервер VPN",()=>{},false,false);
-            var tabs=ButtonGrid(2,zapretButton,vpnTabButton);
+            var tabs=Segments(0,zapretButton,vpnTabButton);
             tabs.Margin=new Thickness(0,0,0,10);
             searchBox.Children.Add(Stack(tabs,search)); header.Children.Add(searchBox);
             AttachSheetGesture(headerSurface, false, searchBox);
             DockPanel.SetDock(headerSurface, Dock.Top); body.Children.Add(headerSurface);
             var list = new StackPanel { Margin = new Thickness(20, 0, 20, 10) };
-            Action renderStrategyRows = delegate { };
-            Action render = () => {
+            Action render=null;
+            render=()=>{
                 list.Children.Clear();
-                if (vpnPicker) {
-                    RenderServers(list,search.Text,title,subtitle,renderStrategyRows);
-                    return;
-                }
-                title.Text=selected==null ? "Выбор стратегии" : selected.Name;
-                subtitle.Text=selected==null ? "" : selected.Methods;
-                foreach (var strategy in strategies.Where(st => st.Name.IndexOf(search.Text, StringComparison.OrdinalIgnoreCase) >= 0)) {
-                    var item = strategy; bool active = selected != null && selected.Name == item.Name;
-                    var row = new Grid(); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) }); row.ColumnDefinitions.Add(new ColumnDefinition());
-                    var radio = new Grid { Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, UseLayoutRounding = false, SnapsToDevicePixels = false };
-                    radio.Children.Add(new System.Windows.Shapes.Ellipse { Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Stroke = active ? Accent : Color("#686A73"), StrokeThickness = 1 });
-                    if (active) radio.Children.Add(new System.Windows.Shapes.Ellipse { Width = 12, Height = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Fill = Accent }); row.Children.Add(radio);
-                    var name = Text(item.Name, 17, active ? Accent : Color("#E0E0E7"));
-                    var description = Text(item.Methods, 14, Muted); description.Margin = new Thickness(0, 5, 0, 0); var labels = Stack(name, description); Grid.SetColumn(labels, 1); row.Children.Add(labels);
-                    var button = Button("", () => { Choose(item); RefreshVpn(); title.Text = item.Name; subtitle.Text = item.Methods; renderStrategyRows(); }, false, false);
-                    button.Content = row; button.Background = Brushes.Transparent; button.HorizontalAlignment = HorizontalAlignment.Stretch; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.Padding = new Thickness(4, 12, 4, 12); button.Margin = new Thickness(0);
-                    list.Children.Add(new Border { Child = button, BorderBrush = Color("#343F39"), BorderThickness = new Thickness(0, 0, 0, 1) });
-                }
-                if (list.Children.Count == 0) list.Children.Add(Text("Стратегии не найдены", 14, Muted));
+                if (vpnPicker) RenderServers(list,search.Text,title,render);
+                else RenderStrategies(list,search.Text,title,render);
             };
-            renderStrategyRows = render;
-            search.TextChanged += (s, e) => render(); render();
             var listScroll = (ScrollViewer)Scroll(list);
+            var searchDelay=new DispatcherTimer(DispatcherPriority.Background,Window.Dispatcher){ Interval=TimeSpan.FromMilliseconds(115) };
+            bool changingTab=false;
+            searchDelay.Tick+=(s,e)=>{
+                searchDelay.Stop();
+                if (strategyOverlay==overlay && !sheetClosing && vpnPicker && !windowClosed) { render(); listScroll.ScrollToTop(); }
+            };
+            search.Unloaded+=(s,e)=>searchDelay.Stop();
+            search.TextChanged+=(s,e)=>{
+                searchDelay.Stop();
+                if (changingTab) return;
+                if (vpnPicker) {serverLimit=60; pickerNotice=null;}
+                if (vpnPicker && !preview && search.Text.Length>0) searchDelay.Start();
+                else { render(); listScroll.ScrollToTop(); }
+            };
+            string zapretFilter="",vpnFilter="";
+            double zapretPosition=0,vpnPosition=0;
             title.TextWrapping=TextWrapping.NoWrap; title.TextTrimming=TextTrimming.CharacterEllipsis;
             Action<bool> switchTab=showVpn=>{
-                CancelLatency();
+                bool moving=vpnPicker!=showVpn && list.IsLoaded;
+                if (list.IsLoaded && vpnPicker==showVpn) { listScroll.ScrollToTop(); return; }
+                if (vpnPicker) { vpnFilter=search.Text; vpnPosition=MouseScrolling.Offset(listScroll); }
+                else { zapretFilter=search.Text; zapretPosition=MouseScrolling.Offset(listScroll); }
                 vpnPicker=showVpn;
-                zapretButton.Style=(Style)Window.FindResource(showVpn ? "Tonal" : "Primary");
-                vpnTabButton.Style=(Style)Window.FindResource(showVpn ? "Primary" : "Tonal");
-                search.Tag=search.ToolTip=showVpn ? "Поиск сервера или подписки" : "Поиск стратегии";
-                search.Clear(); render(); listScroll.ScrollToTop(); FadeIn(list);
+                repaintServers=showVpn ? render : null;
+                SetSegment(tabs,showVpn ? 1 : 0,moving);
+                search.Tag=search.ToolTip=showVpn ? "Поиск сервера или подписки" : "Поиск стратегии или метода";
+                System.Windows.Automation.AutomationProperties.SetName(search,(string)search.Tag);
+                searchDelay.Stop(); changingTab=true; search.Text=showVpn ? vpnFilter : zapretFilter; changingTab=false;
+                render(); listScroll.ScrollToVerticalOffset(showVpn ? vpnPosition : zapretPosition);
+                if (moving) TabFade(list);
             };
             zapretButton.Click+=(s,e)=>switchTab(false);
             vpnTabButton.Click+=(s,e)=>switchTab(true);
-            if (!WantZapret) switchTab(true);
+            switchTab(!WantZapret || vpn.Running);
             MouseScrolling.Sheet(listScroll, SetSheetOffset, (distance, elapsed) => { if (GestureMath.Commit(distance, elapsed)) CloseStrategySheet(); else SnapSheetOpen(); });
             body.Children.Add(listScroll);
-            double height = Math.Max(400, homeRoot.ActualHeight - 40);
-            var shift = new TranslateTransform(0, height);
-            strategySheet = new Border { Background = Color("#1C2220"), BorderBrush = Color("#343F39"), BorderThickness = new Thickness(1, 1, 1, 0), CornerRadius = new CornerRadius(12, 12, 0, 0), Height = height, VerticalAlignment = VerticalAlignment.Bottom, Child = body, RenderTransform = shift };
+            double height = Math.Max(400, homeRoot.ActualHeight - 14);
+            var shift = new TranslateTransform(0,Math.Max(0,height-homeRoot.RowDefinitions[2].ActualHeight));
+            strategySheet = new Border { Background = Tone("ContainerBrush"), CornerRadius = new CornerRadius(24, 24, 0, 0), Height = height, VerticalAlignment = VerticalAlignment.Bottom, Child = body, RenderTransform = shift };
             overlay.Children.Add(strategySheet); Grid.SetRowSpan(overlay, 3); Panel.SetZIndex(overlay, 20); strategyOverlay = overlay; homeRoot.Children.Add(overlay);
-            scrim.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 0.45, TimeSpan.FromMilliseconds(240)));
-            shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(height, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            if (!Motion) { shift.Y=0; scrim.Opacity=.45; return; }
+            AnimateSheet(true,null);
         }
         public void PreviewStrategyHeaderHitTest()
         {
@@ -637,7 +709,8 @@ namespace ZapretDesktop
             var controls=(StackPanel)((Grid)header.Children[header.Children.Count-1]).Children[0];
             var search=(TextBox)controls.Children[1];
             var tabs=(Grid)controls.Children[0];
-            foreach (Button tab in tabs.Children) {
+            if (tabs.Children.OfType<Button>().Count()!=2) throw new InvalidOperationException("Selector tabs missing.");
+            foreach (Button tab in tabs.Children.OfType<Button>()) {
                 var target=Window.InputHitTest(tab.TranslatePoint(new Point(tab.ActualWidth/2,tab.ActualHeight/2),Window)) as DependencyObject;
                 if (target==null || target!=tab && !tab.IsAncestorOf(target)) throw new InvalidOperationException("Selector tab is not accessible.");
             }
@@ -651,27 +724,58 @@ namespace ZapretDesktop
         void CloseStrategySheet()
         {
             if (strategyOverlay == null || strategySheet == null || sheetClosing) return;
-            CancelLatency();
+            ResetPickerView();
             sheetClosing = true;
             var overlay = strategyOverlay; var root = homeRoot; var sheet = strategySheet;
-            var animation = new DoubleAnimation(sheet.ActualHeight, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-            animation.Completed += (s, e) => { root.Children.Remove(overlay); if (strategyOverlay == overlay) { strategyOverlay = null; strategySheet = null; sheetClosing = false; } };
-            ((TranslateTransform)sheet.RenderTransform).BeginAnimation(TranslateTransform.YProperty, animation);
-            overlay.Children[0].BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(220)));
+            if (!Motion) { root.Children.Remove(overlay); strategyOverlay=null; strategySheet=null; sheetClosing=false; return; }
+            AnimateSheet(false,()=>{
+                root.Children.Remove(overlay);
+                if (strategyOverlay==overlay) { strategyOverlay=null; strategySheet=null; sheetClosing=false; }
+            });
+        }
+        void AnimateSheet(bool opening,Action done)
+        {
+            var sheet=strategySheet;
+            var shade=strategyOverlay.Children[0];
+            var shift=(TranslateTransform)sheet.RenderTransform;
+            double offset=shift.Y,alpha=shade.Opacity,opacity=sheet.Opacity;
+            double collapsed=Math.Max(0,sheet.Height-homeRoot.RowDefinitions[2].ActualHeight);
+            double target=opening ? 0 : Math.Max(offset,collapsed);
+            int ms=(int)((opening ? 170 : 115)+(opening ? 235 : 180)*Math.Sqrt(
+                Math.Min(1,Math.Abs(offset-target)/Math.Max(1,collapsed))));
+            shift.Play(TranslateTransform.YProperty,null); shift.Y=target;
+            shade.Play(UIElement.OpacityProperty,null); shade.Opacity=opening ? .45 : 0;
+            sheet.Play(UIElement.OpacityProperty,null); sheet.Opacity=opening ? 1 : 0;
+            var travel=Travel(offset,target,ms,!opening);
+            if (done!=null) travel.Completed+=(s,e)=>done();
+            shift.Play(TranslateTransform.YProperty,travel);
+            shade.Play(UIElement.OpacityProperty,Travel(alpha,shade.Opacity,ms,!opening));
+            if (!opening) {
+                var fade=new DoubleAnimationUsingKeyFrames {FillBehavior=FillBehavior.Stop};
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(opacity,TimeSpan.Zero));
+                fade.KeyFrames.Add(new LinearDoubleKeyFrame(opacity,TimeSpan.FromMilliseconds(ms*.50)));
+                fade.KeyFrames.Add(new SplineDoubleKeyFrame(0,TimeSpan.FromMilliseconds(ms),new KeySpline(.32,0,.58,1)));
+                sheet.Play(UIElement.OpacityProperty,fade);
+            }
         }
         void SetSheetOffset(double offset)
         {
-            if (strategySheet == null || strategyOverlay == null) return;
+            if (strategySheet == null || strategyOverlay == null || sheetClosing) return;
             offset = Math.Max(0, Math.Min(strategySheet.Height, offset));
             var shift = (TranslateTransform)strategySheet.RenderTransform;
-            shift.BeginAnimation(TranslateTransform.YProperty, null); shift.Y = offset;
-            var scrim = strategyOverlay.Children[0]; scrim.BeginAnimation(UIElement.OpacityProperty, null); scrim.Opacity = 0.45 * (1 - offset / strategySheet.Height);
+            if (shift.HasAnimatedProperties) shift.Play(TranslateTransform.YProperty,null);
+            shift.Y=offset;
+            var scrim=strategyOverlay.Children[0];
+            scrim.Play(UIElement.OpacityProperty,null);
+            double travel=Math.Max(1,strategySheet.Height-homeRoot.RowDefinitions[2].ActualHeight);
+            scrim.Opacity=.45*Math.Max(0,1-offset/travel);
         }
         void SnapSheetOpen()
         {
             if (strategySheet == null || strategyOverlay == null || sheetClosing) return;
-            ((TranslateTransform)strategySheet.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            strategyOverlay.Children[0].BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.45, TimeSpan.FromMilliseconds(220)));
+            if (!Motion) { SetSheetOffset(0); return; }
+            if (((TranslateTransform)strategySheet.RenderTransform).Y<.1) { SetSheetOffset(0); return; }
+            AnimateSheet(true,null);
         }
         void AttachSheetGesture(FrameworkElement surface, bool opening, FrameworkElement excluded)
         {
@@ -731,114 +835,114 @@ namespace ZapretDesktop
             string args = service ? Bundle.Arguments(installed, Root, filter) : null;
             token.ThrowIfCancellationRequested(); filter.Save(Root);
             try {
-                if (service) await Engine.RunTool("sc.exe", new[] { "config", "zapret", "binPath=", Engine.Quote(Bundle.EnginePath(Root,installed)) + " " + args }, CancellationToken.None);
+                if (service) await Engine.RunTool("sc.exe", new[] { "config", "zapret", "binPath=", Engine.Quote(ProcessEngine.ForLaunch(Root,installed,args)) + " " + args }, CancellationToken.None);
             }
             catch { if (previous == null) File.Delete(path); else Bundle.WriteBackup(path, previous); throw; }
             AddLog("Game Filter: " + (enabled ? "TCP + UDP" : "выключен") + ". Применится при следующем запуске.");
         }
+        // File checks and process enumeration can exceed a frame budget.
+        // Never block a wheel gesture for the periodic two-second refresh.
+        sealed class DesktopStatus
+        {
+            internal string Problem,Service,GameMode;
+            internal bool MatchingService,OtherEngine;
+            internal DateTime ServiceTime,VersionTime;
+
+            internal static DesktopStatus Read(string root,bool owned,bool demo,bool game)
+            {
+                var state=new DesktopStatus {Problem=Bundle.RuntimeProblem(root),Service=demo ? "NotInstalled" : Engine.ServiceState(),GameMode="disabled"};
+                if (state.Problem==null) {
+                    state.MatchingService=state.Service=="Running" && Engine.ServiceMatches(root);
+                    state.ServiceTime=File.GetLastWriteTimeUtc(Path.Combine(root,"service.bat"));
+                    string path=Path.Combine(root,".service","version.txt");
+                    if (File.Exists(path)) state.VersionTime=File.GetLastWriteTimeUtc(path);
+                    if (game) {
+                        try { state.GameMode=GameFilter.Read(root).Mode; }
+                        catch (IOException) { state.GameMode=null; }
+                        catch (UnauthorizedAccessException) { state.GameMode=null; }
+                    }
+                }
+                state.OtherEngine=!demo && !owned && (state.Service=="Running" || Engine.AnyWinws());
+                return state;
+            }
+        }
+        bool polling;
+        int statusRevision;
+        async Task PollStatus()
+        {
+            if (polling || sessionEnding || windowClosed) return;
+            polling=true;
+            try {
+                string root=Root;
+                bool owned=engine.Running,game=gameToggle!=null;
+                int revision=statusRevision;
+                DesktopStatus snapshot;
+                try { snapshot=await Task.Run(()=>DesktopStatus.Read(root,owned,preview,game)); }
+                catch (Exception ex) {
+                    if (!windowClosed && !sessionEnding) AddLog("Не удалось проверить состояние Zapret. "+ex.Message);
+                    return;
+                }
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                // A direct refresh after navigation, switching connections or
+                // changing bundles always takes precedence over an older poll.
+                if (sessionEnding || windowClosed || root!=Root || statusRevision!=revision) return;
+                ApplyBundleProblem(snapshot.Problem);
+                if (!connectionChanging && statusRevision==revision && root==Root && owned==engine.Running)
+                    ApplyStatus(snapshot);
+            } finally { polling=false; }
+        }
         void RefreshStatus()
         {
-            RefreshVersion();
-            RefreshVpn();
-            string svc=Engine.ServiceState();
-            bool zapretUp=engine.Running || svc=="Running" && Ready && Engine.ServiceMatches(Root);
-            bool external=!zapretUp && (svc=="Running" || Engine.AnyWinws());
+            statusRevision++;
+            ApplyStatus(DesktopStatus.Read(Root,engine.Running,preview,gameToggle!=null));
+        }
+        void ApplyStatus(DesktopStatus snapshot)
+        {
+            bool ready=snapshot.Problem==null;
+            RefreshVersion(ready,snapshot.ServiceTime,snapshot.VersionTime);
+            RefreshVpn(ready);
+            string svc=snapshot.Service;
+            bool zapretUp=engine.Running || snapshot.MatchingService;
+            bool external=!zapretUp && snapshot.OtherEngine;
             ShowConnectionState(zapretUp,vpn.Running,external);
             bool running=engine.Running || vpn.Engaged || WantZapret && zapretUp;
-            if (liveHint != null) liveHint.Text = !Ready ? "Выбери папку Flowseal или используй встроенный набор." : engine.Running ? "При полном выходе через трей это подключение остановится." : svc == "Running" ? "Служба продолжит работу после закрытия приложения." : external ? "Отключи Zapret в другой программе, которая его запустила." : "Выбери стратегию и нажми «Подключить».";
+            if (liveHint != null) liveHint.Text = !ready ? "Выбери папку Flowseal или используй встроенный набор." : engine.Running ? "При полном выходе через трей это подключение остановится." : svc == "Running" ? "Служба продолжит работу после закрытия приложения." : external ? "Отключи Zapret в другой программе, которая его запустила." : "Выбери стратегию и нажми «Подключить».";
             if (connect != null) {
-                connect.Tag=running ? "Active" : "Idle";
-                connect.Foreground=running ? Accent : Color("#DBE3DF");
-                connect.Content=connectionChanging ? "Подождите…" : running ? "Отключить" : "Подключить";
-                connect.IsEnabled=!busy && (running || Ready && (!external || ChosenMode=="Both"));
-                connectWave.IsIndeterminate=connectionChanging;
-                connectWave.Visibility=running || connectionChanging ? Visibility.Visible : Visibility.Collapsed;
+                string text=connectionChanging ? (disconnecting ? "Отключаем…" : "Подключаем…") :
+                    vpn.Locked && !vpn.Running ? "Разблокировать" :
+                    running ? "Отключить" : ChosenMode=="Vpn" && vpnProfiles.Current==null ? "Выбрать VPN" : "Подключить";
+                PaintPower(connectionChanging,running,text);
+                connect.IsEnabled=!busy && (running || ready && (!external || ChosenMode=="Both"));
             }
             if (serviceState != null) serviceState.Text = "Статус: " + ServiceLabel(svc);
             if (gameToggle != null) {
-                string mode = Ready ? GameFilter.Read(Root).Mode : "disabled";
+                string mode=snapshot.GameMode ?? "disabled";
                 gameToggle.IsChecked = mode != "disabled";
-                gameToggle.IsEnabled = Ready && !busy && !running && !external && (svc == "NotInstalled" || svc == "Stopped");
+                gameToggle.IsEnabled = snapshot.GameMode!=null && ready && !busy && !running && !external && (svc == "NotInstalled" || svc == "Stopped");
                 gameToggle.ToolTip = running || external ? "Отключите Zapret, чтобы изменить фильтр" : "Обрабатывать игровые подключения. Менять этот режим можно после отключения Zapret.";
-                gameCaption.Text = "Игровой режим · " + (mode == "disabled" ? "выключен" : mode == "all" ? "TCP + UDP" : mode.ToUpperInvariant());
+                gameCaption.Text = "Игровой режим · " + (snapshot.GameMode==null ? "недоступен" : mode == "disabled" ? "выключен" : mode == "all" ? "TCP + UDP" : mode.ToUpperInvariant());
             }
         }
         static string ServiceLabel(string state) { return state == "NotInstalled" ? "не установлена" : state == "Running" ? "работает" : state == "Stopped" ? "остановлена" : state; }
-        UIElement StrategiesPage()
-        {
-            var grid = new Grid(); grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var list = new ListBox { ItemsSource = strategies, SelectedItem = selected, Height = 170 };
-            var search = new TextBox { ToolTip = "Поиск по названию", Tag = "Поиск стратегии", Margin = new Thickness(0, 0, 0, 12) };
-            var left = new DockPanel { Margin = new Thickness(0, 0, 0, 16) }; DockPanel.SetDock(search, Dock.Top); left.Children.Add(search); left.Children.Add(list); grid.Children.Add(left);
-            search.TextChanged += (s, e) => { list.ItemsSource = strategies.Where(v => v.Name.IndexOf(search.Text, StringComparison.OrdinalIgnoreCase) >= 0).ToList(); };
-            var detail = new StackPanel(); var card = Card(detail); Grid.SetRow(card, 1); grid.Children.Add(card);
-            Action show = () => {
-                detail.Children.Clear();
-                var st = list.SelectedItem as Strategy; if (st == null) { detail.Children.Add(Text("Выбери стратегию слева", 18, Muted)); return; }
-                Choose(st); detail.Children.Add(Label("СТРАТЕГИЯ")); detail.Children.Add(Text(st.Name, 25, null)); Gap(detail);
-                detail.Children.Add(Label("МЕТОДЫ DPI DESYNC")); detail.Children.Add(Text(st.Methods, 15, Accent)); Gap(detail);
-                detail.Children.Add(Text(st.Profiles + " профилей фильтрации · TCP / UDP", 13, Muted)); Gap(detail);
-                detail.Children.Add(Wide("Выбрать для запуска", () => { Choose(st); Navigate("Home"); }, true));
-                detail.Children.Add(Wide("Проверить эту стратегию", () => { var ignored = Guard(t => Sweep(new[] { st }.ToList(), t), true); }));
-                detail.Children.Add(Wide("Посмотреть аргументы", () => ShowArguments(st))); Gap(detail,4);
-                detail.Children.Add(Text("Параметры читаются из исходного .bat. Файлы стратегии остаются в сборке Flowseal.", 12, Muted));
-            };
-            list.SelectionChanged += (s, e) => show(); show(); return Scroll(grid);
-        }
         void ShowArguments(Strategy strategy)
         {
-            Surface("Параметры стратегии", ArgumentsCards(strategy), null).ShowDialog();
-        }
-        UIElement TestsPage()
-        {
-            var grid = new Grid(); grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            var top = new StackPanel();
-            var scope = new Grid { Margin = new Thickness(0, 0, 0, 8) }; scope.ColumnDefinitions.Add(new ColumnDefinition()); scope.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            if (Ready && Bundle.IsV2(Root) && Flowseal2.YoutubeMode(Root)!="disabled") {
-                const string note="При включённом YouTube WS результат YouTubeVideoRedirect может отличаться. Проверь воспроизведение видео в браузере.";
-                var help=Button("?",()=>ShowReport("YouTube WS",note),false,false);
-                help.ToolTip=note; help.Width=36; help.Padding=new Thickness(0); help.Margin=new Thickness(8,0,0,0);
-                System.Windows.Automation.AutomationProperties.SetName(help,"Справка о проверке YouTube WS");
-                scope.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
-                Grid.SetColumn(help,2); scope.Children.Add(help);
-            }
-            var mode = new ComboBox { Margin = new Thickness(0, 0, 8, 0) }; bool loadingScope = false;
-            Action refreshScope = () => { loadingScope = true; mode.ItemsSource = new[] { "Все (" + strategies.Count + ")", "Выбранные (" + testSelection.Count + ")" }; mode.SelectedIndex = settings.TestSelectedOnly ? 1 : 0; loadingScope = false; };
-            refreshScope(); mode.SelectionChanged += (s, e) => { if (!loadingScope && mode.SelectedIndex >= 0) { settings.TestSelectedOnly = mode.SelectedIndex == 1; Save(); } }; scope.Children.Add(mode);
-            var choose = Button("Выбрать", () => ChooseTestStrategies(refreshScope)); choose.Padding = new Thickness(10, 10, 10, 10); choose.Margin = new Thickness(0); Grid.SetColumn(choose, 1); scope.Children.Add(choose); top.Children.Add(scope);
-            var controls = new Grid();
-            controls.ColumnDefinitions.Add(new ColumnDefinition()); controls.ColumnDefinitions.Add(new ColumnDefinition());
-            currentTestButton=Button("Проверить",()=>{ var ignored=Guard(CurrentTest,false); });
-            currentTestButton.ToolTip="Проверить сайты с текущим подключением";
-            var sweep = Button("Подобрать", () => { var candidates = Bundle.TestSubset(strategies, testSelection, settings.TestSelectedOnly); if (candidates.Count == 0) throw new InvalidOperationException("Отметь хотя бы одну стратегию кнопкой «Выбрать»."); var ignored = Guard(t => Sweep(candidates, t), true); }, true); sweep.ToolTip = "По очереди проверить все или выбранные варианты подключения";
-            cancelTest=Button("Отменить",()=>{ if (operation!=null) operation.Cancel(); },false,false);
-            currentTestButton.Margin=cancelTest.Margin=new Thickness(0,0,4,0);
-            sweep.Margin=new Thickness(4,0,0,0); Grid.SetColumn(sweep,1);
-            controls.Children.Add(currentTestButton); controls.Children.Add(cancelTest); controls.Children.Add(sweep);
-            RefreshTestActionButtons();
-            top.Children.Add(controls);
-            testProgress=Text(testStatus,13,Muted); testProgress.Margin=new Thickness(0,8,0,0);
-            testProgress.Visibility=testStatus=="Проверка ещё не запускалась" ? Visibility.Collapsed : Visibility.Visible;
-            top.Children.Add(testProgress);
-            testMeter = new WaveIndicator { Margin=new Thickness(0,9,0,0), Visibility=Visibility.Collapsed };
-            top.Children.Add(testMeter);
-            var card = Card(top); card.Padding = new Thickness(10); card.Margin = new Thickness(0, 0, 0, 8); grid.Children.Add(card);
-            var lower = new DockPanel(); Grid.SetRow(lower, 1); grid.Children.Add(lower);
-            if (settings.AdvancedMode) {
-                var native = Button("DPI Flowseal ↗", NativeTests); native.ToolTip = "Оригинальный DPI-тест Flowseal";
-                var tools = ButtonGrid(2, Button("Сохранить отчёт", ExportResults), native); tools.Margin = new Thickness(0, 0, 0, 12); DockPanel.SetDock(tools, Dock.Top); lower.Children.Add(tools);
-            }
-            testResults = new StackPanel(); lower.Children.Add(Scroll(testResults)); PaintTranscript(); UpdateTestProgress(); return grid;
+            ArgumentsSurface(strategy).ShowDialog();
         }
         void RefreshTestActionButtons()
         {
-            if (cancelTest!=null) cancelTest.Visibility=busy ? Visibility.Visible : Visibility.Collapsed;
-            if (currentTestButton!=null) currentTestButton.Visibility=busy ? Visibility.Collapsed : Visibility.Visible;
+            if (cancelTest==null) return;
+            bool live=networkTargets!=null && busy;
+            testActions.Visibility=live ? Visibility.Collapsed : Visibility.Visible;
+            testCurrentHeading.Visibility=live ? Visibility.Visible : Visibility.Collapsed;
+            cancelTest.Visibility=live ? Visibility.Visible : Visibility.Collapsed;
+            bool stopping=live && operation!=null && operation.IsCancellationRequested;
+            cancelTest.IsEnabled=!stopping;
+            cancelTest.Content=stopping ? "Останавливаем…" : "Отменить проверку";
         }
         void Progress(string value) { testStatus = value; if (testProgress != null) { testProgress.Text=value; testProgress.Visibility=Visibility.Visible; } if (sweepOverlayProgress!=null && !sweepLock.Cancelling) sweepOverlayProgress.Text=value; SetStatus(value); }
         void RenderResults()
         {
-            pendingTest = null; pendingRows.Clear();
+            pendingTest = null; pendingRows.Clear(); networkTargets=null; networkSites.Clear();
             PaintTranscript(); UpdateTestProgress();
         }
         void BeginTest(string name,int total)
@@ -848,6 +952,7 @@ namespace ZapretDesktop
         void TestRow(StandardRow row)
         {
             if (!Window.Dispatcher.CheckAccess()) { Window.Dispatcher.BeginInvoke(new Action(() => TestRow(row))); return; }
+            if (pendingTest==null) return;
             pendingRows.Add(row);
             UpdateTestProgress();
         }
@@ -859,39 +964,12 @@ namespace ZapretDesktop
                 testMeter.MoveTo(fraction*100);
             }
             if (pendingTest!=null && testProgress!=null && !SweepLocked)
-                testProgress.Text="Адреса · "+pendingRows.Count+" из "+targetCount;
+                { testProgress.Text="Проверено адресов · "+pendingRows.Count+" из "+targetCount; testProgress.Visibility=Visibility.Visible; }
             if (sweepMeter!=null && !sweepLock.Cancelling && sweepTotal>0) {
                 sweepMeter.IsIndeterminate=false;
-                sweepMeter.MoveTo((sweepStep+(pendingTest==null ? 1 : fraction))*100/sweepTotal);
-            }
-        }
-        void PaintTranscript()
-        {
-            if (testResults == null) return;
-            testResults.Children.Clear();
-            if (results.Count == 0 && pendingTest == null) {
-                var empty = Stack(Text("Здесь будут результаты", 17, null), new Border { Height = 8 }, Text("Начни с проверки сети или запусти подбор стратегии.", 14, Muted));
-                empty.Margin = new Thickness(4, 20, 4, 0); testResults.Children.Add(empty); return;
-            }
-            if (!busy && results.Count > 1) {
-                var best = StandardReport.Best(results.Where(r => r.Strategy != "Без Zapret"));
-                if (best != null) { var note = Text("Лучший результат: " + best.Strategy, 15, Accent); note.Margin = new Thickness(0, 4, 0, 16); testResults.Children.Add(note); }
-            }
-            foreach (var result in results.AsEnumerable().Reverse()) {
-                var title = Text(result.Strategy, 16, null); title.FontWeight = FontWeights.Medium;
-                string summary = result.Total == 0 ? "Не удалось запустить" : "Успешно: " + result.Passed + " из " + result.Total;
-                var caption = Text(summary, 14, Muted); caption.Margin = new Thickness(0, 5, 0, 0);
-                var details = new StackPanel();
-                if (result.Rows != null) foreach (var row in result.Rows) {
-                    int ok = row.Checks.Count(c => c.Status == "OK");
-                    string status = row.Checks.Count == 0 ? (row.Ping == "Timeout" ? "Нет ответа на Ping" : "Задержка: " + row.Ping) : ok == row.Checks.Count ? "Соединение установлено" : ok > 0 ? "Часть проверок прошла" : "Не удалось проверить";
-                    var info = Text(status, 14, ok > 0 ? Color("#91BD9E") : Muted); info.Margin = new Thickness(0, 5, 0, 0);
-                    var lines = Stack(Text(FriendlyTarget(row.Name), 15, null), info);
-                    if (settings.AdvancedMode && row.Checks.Count > 0) { var protocols = Text(String.Join(" · ", row.Checks.Select(c => c.Protocol + ": " + FriendlyStatus(c.Status))), 14, Muted); protocols.Margin = new Thickness(0, 6, 0, 0); lines.Children.Add(protocols); }
-                    details.Children.Add(new Border { Child = lines, BorderBrush = Color("#25252B"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 0, 12) });
-                }
-                var expander = new Expander { Header = Stack(title, caption), Content = details, Foreground = Color("#E0E0E7"), IsExpanded = results.Count == 1 && pendingTest == null, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                var card = new Border { Background = Color("#1C2220"), CornerRadius = new CornerRadius(10), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 10), Child = expander }; testResults.Children.Add(card);
+                double completed=(sweepStep+(pendingTest==null ? 1 : fraction))*100/sweepTotal;
+                sweepMeter.MoveTo(completed);
+                sweepPercent.Text=Math.Floor(completed)+"%";
             }
         }
         static string FriendlyStatus(string status) { return status == "OK" ? "есть ответ" : status == "UNSUP" ? "не поддерживается" : status == "SSL" ? "ошибка DNS / TLS" : "нет ответа"; }
@@ -904,20 +982,21 @@ namespace ZapretDesktop
         }
         async Task CurrentTest(CancellationToken token)
         {
-            NeedBundle(); Progress("Проверяем текущую сеть…");
+            NeedBundle(); sweepWinner=null; Progress("Проверяем текущее подключение…");
             var targets = Bundle.Targets(Root);
-            BeginTest("текущую сеть",targets.Count);
-            var result = await StandardTest.Run(engine.Running ? engine.Active.Name : "Текущая сеть", targets, token, TestRow);
+            BeginCurrentNetwork(targets);
+            var result = await StandardTest.Run(engine.Running ? engine.Active.Name : "Текущая сеть", targets, token, null,
+                (target,row)=>ObserveNetworkTarget(targets,target,row));
             results.Add(result); SaveResults(); RenderResults(); Progress("Проверка завершена"); AddLog("Проверка сети: " + result.Summary);
         }
-        async Task Sweep(List<Strategy> candidates, CancellationToken token)
+        async Task Sweep(List<Strategy> candidates, CancellationToken token,bool selectWinner=true)
         {
             if (vpn.Engaged) throw new InvalidOperationException("Отключи VPN перед подбором, чтобы он не влиял на результаты.");
             NeedBundle(); Navigate("Tests");
-            try { LockSweep(); await SweepCore(candidates,token); }
+            try { LockSweep(); await SweepCore(candidates,token,selectWinner); }
             finally { sweepTotal=0; if (SweepLocked) UnlockSweep(); }
         }
-        async Task SweepCore(List<Strategy> candidates, CancellationToken token)
+        async Task SweepCore(List<Strategy> candidates, CancellationToken token,bool selectWinner)
         {
             NeedBundle();
             if (candidates.Count == 0) throw new InvalidOperationException("Стратегии не найдены.");
@@ -925,7 +1004,7 @@ namespace ZapretDesktop
             if (!engine.Running && Engine.AnyWinws()) throw new InvalidOperationException("Zapret уже запущен другой программой. Отключи его там и повтори подбор.");
             var targets = Bundle.Targets(Root);
             var previous = engine.Running ? engine.Active : null;
-            Navigate("Tests"); results.Clear(); RenderResults();
+            results.Clear(); sweepWinner=null; RenderResults();
             Exception failure = null;
             try
             {
@@ -960,9 +1039,10 @@ namespace ZapretDesktop
                 if (best == null) Progress("Подходящих стратегий не найдено. Нажми на результат, чтобы увидеть подробности.");
                 else
                 {
-                    Choose(strategies.First(s => s.Name == best.Strategy));
+                    sweepWinner=best;
+                    if (selectWinner) Choose(strategies.First(s => s.Name == best.Strategy));
                     int baseline = results[0].Passed;
-                    Progress("Выбрана " + best.Strategy + ": " + best.Passed + "/" + best.Total + ". Без обхода: " + baseline + "/" + results[0].Total + "." + (best.Passed <= baseline ? " Результат не лучше, чем без Zapret." : ""));
+                    Progress((selectWinner ? "Выбрана " : "Проверена ") + best.Strategy + ": " + best.Passed + "/" + best.Total + ". Без обхода: " + baseline + "/" + results[0].Total + "." + (best.Passed <= baseline ? " Результат не лучше, чем без Zapret." : ""));
                 }
             }
             catch (OperationCanceledException ex) { Progress("Подбор остановлен. Уже полученные результаты сохранены."); failure = ex; }
@@ -973,6 +1053,7 @@ namespace ZapretDesktop
             }
                 if (previous != null && !exitPending && !sessionEnding && Ready)
             {
+                if (sweepOverlayProgress!=null) sweepOverlayProgress.Text="Возвращаем прежнее подключение…";
                 try { await engine.Start(previous, Root, CancellationToken.None); AddLog("Восстановлена прежняя стратегия: " + previous.Name); }
                 catch (Exception e) { AddLog("Не удалось восстановить прежнюю стратегию: " + e.Message); failure=new IOException("Проверка закончена, но прежнее подключение не удалось вернуть. Попробуй включить его вручную.\n"+e.Message,e); }
             }
@@ -1076,7 +1157,7 @@ namespace ZapretDesktop
             source.Children.Add(ButtonGrid(2,Button("Релизы Flowseal ↗",OpenFlowsealReleases,false,false),Button("Мастер настройки",StartSetup)));
             if (settings.AdvancedMode) { Gap(source, 8); source.Children.Add(Wide("Проверить версию набора", () => { var ignored = Guard(CheckUpdates, false); })); }
             content.Children.Add(Card(source)); Gap(content, 14);
-            if (Ready && Bundle.IsV2(Root)) { content.Children.Add(YoutubeSettings()); Gap(content,14); }
+            if (Ready) { content.Children.Add(StrategySettingsCard()); Gap(content,14); }
             content.Children.Add(UpdateCard()); Gap(content, 14);
             content.Children.Add(DnsCard()); Gap(content, 14);
             var advanced = new CheckBox { IsChecked = settings.AdvancedMode, IsEnabled = !busy };
@@ -1116,9 +1197,7 @@ namespace ZapretDesktop
             }, true), Button("Обновить IPSet", () => { var ignored = Guard(UpdateIpSet, false); })));
             filtersCard = Card(filters); content.Children.Add(filtersCard); Gap(content, 14);
             content.Children.Add(serviceCard); Gap(content, 14);
-            if (Ready && Bundle.IsV2(Root)) { content.Children.Add(ActiveFakesSettings()); Gap(content,14); }
-            content.Children.Add(FakesCard()); Gap(content, 14);
-            content.Children.Add(Card(Stack(Label("ДОПОЛНИТЕЛЬНО"), Button("Стратегии и аргументы  ›", () => Navigate("Strategies"), false, false), Button("Файлы списков  ›", () => Navigate("Lists"), false, false), Button("Журнал  ›", () => Navigate("Log"), false, false)))); Gap(content, 14);
+            content.Children.Add(Card(Stack(Label("ДОПОЛНИТЕЛЬНО"), Button("Файлы списков  ›", () => Navigate("Lists"), false, false), Button("Журнал  ›", () => Navigate("Log"), false, false)))); Gap(content, 14);
             content.Children.Add(Card(Stack(Label("ИНСТРУМЕНТЫ FLOWSEAL"), Button("Оригинальный менеджер ↗", NativeManager), Text("В оригинальном менеджере открой Run Diagnostics. Там доступны проверка конфликтов, исправления WinDivert и очистка кэша Discord.", 14, Muted))));
             return content;
         }
@@ -1134,6 +1213,7 @@ namespace ZapretDesktop
             var dictionary = (ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" + resources + "</ResourceDictionary>");
             settings.AccentColor = hex; if (!afterReset) Save();
             Window.Resources.Clear(); foreach (DictionaryEntry entry in dictionary) Window.Resources.Add(entry.Key, entry.Value);
+            Window.Background=Tone("CanvasBrush");
             foreach (string page in new[]{"Home","Tests","Routes","Settings"}) Find<Button>("Nav"+page).Style=(Style)Window.Resources["Nav"];
             if (afterReset) StartSetup(); else Navigate("Settings");
         }
@@ -1177,6 +1257,8 @@ namespace ZapretDesktop
         }
         UIElement ToggleRow(string title, string description, CheckBox toggle)
         {
+            System.Windows.Automation.AutomationProperties.SetName(toggle,title);
+            System.Windows.Automation.AutomationProperties.SetHelpText(toggle,description);
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
             var caption = Text(description, 12, Muted); caption.Margin = new Thickness(0, 6, 14, 0);
@@ -1228,45 +1310,6 @@ namespace ZapretDesktop
         {
             var p = value.Split('/'); System.Net.IPAddress ip; int bits;
             return p.Length <= 2 && System.Net.IPAddress.TryParse(p[0], out ip) && (p.Length == 1 || int.TryParse(p[1], out bits) && bits >= 0 && bits <= (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128));
-        }
-        UIElement FakesCard()
-        {
-            var box = Stack(Label("ПАКЕТЫ СТРАТЕГИИ"));
-            if (!Ready || selected == null) { box.Children.Add(Text("Выбери стратегию на главной.",14,Muted)); return Card(box); }
-            var strategy = selected;
-            try {
-                string raw=Bundle.RawArguments(strategy,Root,GameFilter.Read(Root));
-                var slots = StrategyFakes.Slots(raw,Root);
-                box.Children.Add(Text(strategy.Name,16,null)); Gap(box,12);
-                if (slots.Length == 0) { box.Children.Add(Text("У этой стратегии нет сменных .bin-пакетов.",14,Muted)); return Card(box); }
-                var names = Directory.GetFiles(Path.Combine(Root,"bin"),"*.bin").Select(Path.GetFileName).OrderBy(n=>n);
-                var labels=slots.Select(key=>{
-                    var google=Regex.Match(key,@"^(tls|quic)_google([23]?)$");
-                    if (!google.Success) return key;
-                    string variant=google.Groups[2].Value;
-                    return "YouTube / Google "+google.Groups[1].Value.ToUpperInvariant()+" · "+(variant.Length==0 ? "1" : variant);
-                }).ToArray();
-                var slot = new ComboBox { ItemsSource=labels, SelectedIndex=0 };
-                var file = new ComboBox { ItemsSource=new[]{"Как в стратегии"}.Concat(names).ToList() };
-                var note = Text("",14,Muted);
-                Action refresh = () => {
-                    string source;
-                    string key=slots[slot.SelectedIndex];
-                    bool custom = StrategyFakes.Read(strategy,Root).TryGetValue(key,out source);
-                    file.SelectedItem = custom ? source : "Как в стратегии";
-                    note.Text = "Сейчас используется " + (custom ? source : StrategyFakes.OriginalFile(Root,raw,key));
-                };
-                slot.SelectionChanged += (s,e) => refresh();
-                box.Children.Add(Label("Файл в стратегии")); box.Children.Add(slot); Gap(box,10);
-                box.Children.Add(Label("Использовать вместо него")); box.Children.Add(file); Gap(box,10);
-                box.Children.Add(Button("Сохранить выбор", () => {
-                    NeedBundle(); EnsureStopped();
-                    if (file.SelectedIndex < 0) throw new InvalidOperationException("Выбери доступный файл.");
-                    StrategyFakes.Set(strategy,Root,slots[slot.SelectedIndex],file.SelectedIndex==0 ? null : (string)file.SelectedItem);
-                    refresh(); note.Text += ". При запуске из GUI выбор применится автоматически. Для службы переустанови её.";
-                },true)); box.Children.Add(note); refresh();
-            } catch (Exception error) { box.Children.Add(Text(error.Message,14,Muted)); }
-            return Card(box);
         }
         void NativeManager()
         {

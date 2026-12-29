@@ -51,7 +51,7 @@ namespace ZapretDesktop
         internal RouteMode Resolve(DomainRoutes rules,string domain)
         {
             foreach (string suffix in Suffixes(domain)) {
-                var mode=rules.Mode(suffix);
+                var mode=rules.Mode(suffix,zapret);
                 if (mode==RouteMode.Default) continue;
                 if (mode==RouteMode.Vpn) return vpn ? RouteMode.Vpn : RouteMode.Exclude;
                 return mode==RouteMode.Zapret && zapret ? RouteMode.Zapret : RouteMode.Exclude;

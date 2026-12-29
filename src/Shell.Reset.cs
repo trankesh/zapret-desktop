@@ -112,11 +112,12 @@ namespace ZapretDesktop
         }
         void UseCleanProfile(Settings clean)
         {
-            StopSetupCheck(); CancelLatency();
+            StopSetupCheck(); CancelVpnBackground(); verifiedDelays.Clear(); retryRefresh.Clear(); subscriptionErrors.Clear(); nextSubscriptionTick=0; ResetPickerView();
+            appMetadata.Clear(); appIcons.Clear(); appCatalog=activeApps=null;
             settings=clean; vpnProfiles=new VpnProfiles(); latencies.Clear();
             vpnError=vpnNotice=startupHint=null;
             testSelection.Clear(); results.Clear(); pendingRows.Clear(); pendingTest=null;
-            testStatus="Проверка ещё не запускалась"; sweepTotal=sweepStep=targetCount=0;
+            sweepWinner=null; testStatus=NoTest; sweepTotal=sweepStep=targetCount=0;
             hostsRemote=ipsetRemote=null; hostsPlan=null; ipsetCurrent=false;
             hostsNote=ipsetNote="Ещё не проверяли";
             checkedBundleRoot=notifiedBundleRoot=null; bundleProblem=Bundle.RuntimeProblem(Root);
